@@ -4,7 +4,7 @@
 
 单文件 Cloudflare Worker：IP 位置多源核对（12 家定位源多数决）、网站测速、IP 纯净度/风险评分、原生/广播与住宅/机房判定、25 家 DNS 黑名单、WebRTC 泄漏、双出口（国内直连 + 国外代理 + IPv6）检测、推广位后台。
 
-**优先级：IP 位置第一，测速第二，分数次要。** 所有结果为真实检测，未能检测如实标注，不编数字。
+**优先级：IP 位置第一，测速第二，分数次要。** 当前版本 v0.9.25：位置中文显示（国家 Intl.DisplayNames zh-CN + 省市常用词典，未收录保留英文）；主出口为服务器直连 IP（cf-connecting-ip，与竞品同口径；连接是 IPv6 时主卡 IPv6 优先），浏览器回显只作分流对照、永不覆盖主卡；快+准——Cloudflare 连接定位秒出先渲染（标注 12 源核对中）、12 源投票完整报告随后校正，25 家黑名单全并行、慢源超时早放弃；问候（网络小结）卡为深蓝渐变底（参考出口卡）叠当前地区 OpenStreetMap 地图纹理，白字两主题可读、右下角署名，鸡汤/问候句同行跟在问候语后——48 句原创鸡汤按 6 时段分组、每次刷新随机一句，节日当天（公历+农历+清明/冬至+母亲节/父亲节等）节日问候优先；ASN 名单自动更新——住宅/移动/机房 ASN 与关键词抽到仓库 [`asn-lists.json`](asn-lists.json)，Worker 每日从 GitHub raw 拉取、KV/内存缓存 24 小时，失败回退内嵌名单；更新名单只改 JSON 推仓库，已部署站次日自动生效。住宅/移动 ASN 数据库覆盖各国主要接入运营商（BIGLOBE/NTT/SoftBank/KDDI/中国电信联通移动/Comcast 等），不逐 IP 手加。 所有结果为真实检测，未能检测如实标注，不编数字。
 
 ## 一键部署（Cloudflare）
 
@@ -30,6 +30,8 @@
 | `IPINFO_TOKEN` | ASN 名称投票 | https://ipinfo.io |
 | `IPQS_KEY` / `IPDATA_KEY` / `IPGEOLOCATION_KEY` / `ABSTRACT_KEY` / `IP2LOCATION_KEY` / `IPURE_KEY` / `CLEANIP_KEY` | 更多投票源，填了自动进投票 | 各官网 |
 | `ADMIN_PASSWORD` | `/admin` 推广后台密码（自己定） | — |
+| `ASN_LISTS_URL` | ASN 名单自动更新地址（默认本仓库 raw，fork 后可改指自己仓库） | — |
+| `ASN_LISTS_DISABLE` | 设 `1` 关闭名单自动更新，只用内嵌名单 | — |
 
 KV（可选）：建一个 KV 命名空间（名字随机起），在 Worker 设置里绑两个绑定名 `PROMO_KV` 与 `CACHE_KV` 指向它，推广配置与缓存即可持久化。
 

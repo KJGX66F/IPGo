@@ -5,7 +5,8 @@ import {
   parseDnsblResponse, classifyByOrg, inferLocationFromOrg, inferLocationFromNetname, scoreSignals, buildReport, handleRequest,
   renderPage, claimProxycheckSlot, debugUpstream,
   validCoords, countryCodeFromName, isValidDomain, fetchWhois, fetchServiceStatus,
-  cacheKey, cachedReportFresh, getCached, putCached, VERSION,
+  cacheKey, cachedReportFresh, getCached, putCached, VERSION, asnCountry,
+  embeddedAsnLists, normalizeAsnLists, loadAsnLists, resetAsnListsCache, asnListsInfo, ASN_LISTS_URL_DEFAULT,
   normalizeQueryInput, parseDohAddresses, resolveDomain, resolveVotes, fetchIpinfo, fetchIpqs, claimSourceSlot, fetchLocations, majorityLocation,
 } from "../worker.js";
 
@@ -622,8 +623,9 @@ test("v0.3.3 布局：无大横幅、顶部广告行、Ctrl K 搜索、明细在
     assert.ok(html.includes(needle), "布局缺少：" + needle);
   }
   assert.ok(html.indexOf("网络概览") < html.indexOf("AI 访问概览"));
-  assert.ok(html.indexOf("网站分流出口") < html.indexOf("工具箱"));
-  assert.ok(html.indexOf("工具箱") < html.indexOf("扣分明细"), "明细须在工具箱之后");
+  // v0.9.14 工具箱进顶栏空白处，下方工具箱区撤掉
+  assert.ok(html.indexOf('id="toolsMenuBtn"') < html.indexOf('class="kw-chips"'), "工具箱入口须在顶栏");
+  assert.ok(!html.includes('id="toolsDetails"'), "下方工具箱区须撤掉");
 });
 
 test("v0.3.2 回归：旧版/过期降级缓存不许再被当新鲜结果（checkedAt 一小时前事件）", async () => {
@@ -850,11 +852,11 @@ test("v0.4 紧凑页：面板默认全藏、芯片齐全、单开切换、问候
   for (const needle of ["function openPanel", "function closePanels", "panel-close", "#tool=", "loadStatus();", "function renderGreeting", "data-open"]) {
     assert.ok(html.includes(needle), "缺少切换逻辑：" + needle);
   }
-  // 顺序：概览 -> AI -> 分流 -> 服务状态 -> 问候 -> 工具箱 -> 面板
+  // 顺序：顶栏工具箱 -> 芯片 -> 位置 -> 概览 -> AI -> 分流 -> 服务状态 -> 问候 -> 面板
+  assert.ok(html.indexOf('id="toolsMenu"') < html.indexOf('id="locHero"'));
   assert.ok(html.indexOf("网络概览") < html.indexOf("AI 访问概览"));
-  assert.ok(html.indexOf("网站分流出口") < html.indexOf("服务状态"));
-  assert.ok(html.indexOf("greetCard") < html.indexOf("工具箱"));
-  assert.ok(html.indexOf("工具箱") < html.indexOf('data-panel="unlock"'));
+  assert.ok(html.indexOf("网站分流出口") < html.indexOf('id="tool-status"'));
+  assert.ok(html.indexOf('id="toolsMenu"') < html.indexOf('data-panel="unlock"'));
 });
 
 test("v0.4 纯净度大数字：100-风险%，暂定带*不镀金，规则有说明", async () => {
@@ -1074,10 +1076,10 @@ test("v0.5.5 去重：搜索弹窗、无全局隐藏、每IP独立眼睛、醒�
   assert.equal(els.searchBackdrop.hidden, true);
 });
 
-test("v0.5.6 风险刻度大标点：针+线+点+浮动标签，暂定空心，边缘不裁切", () => {
+test("v0.5.6/v0.9.15 纯净度刻度标点：圆环+浮动标签，暂定空心，边缘不裁切", () => {
   const html = renderPage();
   assert.ok(html.includes("v0.5.7"));
-  for (const needle of ["scale-wrap", "scaleMarker", "scaleBubble", "scale-pin", "scale-line",
+  for (const needle of ["scale-wrap", "scaleMarker", "scaleBubble", "purity-scale",
     "scale-dot", "paintScaleMarker", "edge-l", "edge-r", "scalePop", "transition:left"]) {
     assert.ok(html.includes(needle), "缺少标点元素：" + needle);
   }
@@ -1100,17 +1102,19 @@ test("v0.5.6 风险刻度大标点：针+线+点+浮动标签，暂定空心，�
     { getItem: () => null, setItem() {} }, {},
     () => Promise.reject(new Error("offline")),
     class { createDataChannel() {} createOffer() { return Promise.resolve({}); } setLocalDescription() { return Promise.resolve(); } close() {} });
-  api.paintScaleMarker(25, true);
+  api.paintScaleMarker(25, true); // 风险 25% -> 纯净度 75，标点落在 75%
   assert.equal(els.scaleMarker.hidden, false);
-  assert.equal(els.scaleMarker.style.left, "25%");
+  assert.equal(els.scaleMarker.style.left, "75%");
   assert.ok(els.scaleMarker.className.includes("prov"), "暂定空心虚线");
-  assert.ok(els.scaleBubble.innerHTML.includes("风险 25%*") && els.scaleBubble.innerHTML.includes("纯净度 75*"),
+  assert.ok(els.scaleBubble.innerHTML.includes("纯净度 75*") && els.scaleBubble.innerHTML.includes("风险 25%*"),
     els.scaleBubble.innerHTML);
-  api.paintScaleMarker(0, false);
-  assert.ok(els.scaleMarker.className.includes("edge-l"), "0 边缘标签不裁切");
-  assert.ok(els.scaleBubble.innerHTML.includes("纯净度 100"));
-  api.paintScaleMarker(100, false);
+  api.paintScaleMarker(0, false); // 纯净度 100 在最右
+  assert.equal(els.scaleMarker.style.left, "100%");
   assert.ok(els.scaleMarker.className.includes("edge-r"), "100 边缘标签不裁切");
+  assert.ok(els.scaleBubble.innerHTML.includes("纯净度 100"));
+  api.paintScaleMarker(100, false); // 纯净度 0 在最左
+  assert.equal(els.scaleMarker.style.left, "0%");
+  assert.ok(els.scaleMarker.className.includes("edge-l"), "0 边缘标签不裁切");
   api.paintScaleMarker(null, false);
   assert.equal(els.scaleMarker.hidden, true, "无分数不显示标点");
 });
@@ -1221,7 +1225,7 @@ test("v0.5.7 WebRTC 详细面板 + 广告行恢复 + 自有链接 + 外国默认
   assert.ok(els.rtcSummary.innerHTML.includes("未获取"), "HTTP IPv6 未获取如实标");
   const tbl = els.rtcTableBody.innerHTML;
   assert.ok(tbl.includes("113.64.*.*") && tbl.includes("data-eye-ip=\"113.64.184.83\""), "国内候选默认打码带眼睛");
-  assert.ok(tbl.includes("公网（STUN）") && tbl.includes("IPv4 · UDP") && tbl.includes("China · Jieyang"), tbl);
+  assert.ok(tbl.includes("公网（STUN）") && tbl.includes("IPv4 · UDP") && tbl.includes("中国 · 揭阳"), tbl);
   assert.ok(tbl.includes("与 HTTP 出口不同") && tbl.includes("mDNS 隐藏") && tbl.includes("内网（host）"), tbl);
   assert.equal(api.maskIp("103.251.239.214"), "103.251.239.214", "外国默认显示");
   assert.equal(api.maskIp("113.64.184.83"), "113.64.*.*", "国内默认隐藏");
@@ -1479,7 +1483,7 @@ test("v0.6.4 反向域名机房信号", async () => {
 });
 
 test("v0.6.5/v0.7 两侧推广栏：有位才显示横幅卡 + 关闭按钮 + 窄屏隐藏，默认空组不渲染", async () => {
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   const def = renderPage();
   assert.ok(!def.includes("promo-rail-left") || !def.includes('class="promo-rail'), "默认两侧为空不渲染栏");
   const mk = (t) => ({ label: "广告", title: t, text: "副", url: "https://example.com", enabled: true });
@@ -2009,10 +2013,10 @@ test("v0.8.3 IPPure式多源清单对齐", async () => {
 
 test("v0.8.4 主出口 IPv6 优先显示", () => {
   const html = renderPage();
-  assert.ok(html.includes("主出口 · IPv6（优先显示）"), "IPv6 成功时主卡显示 IPv6");
+  assert.ok(html.includes("主出口 · IPv6 服务器直连（优先显示）"), "服务器 IPv6 连接时主卡显示 IPv6");
   assert.ok(html.includes("IPv4 出口") && html.includes("次要行"), "IPv4 降为次要行");
-  assert.ok(html.includes("主卡按 IPv6 显示（与 ping0 一致）"), "双栈警告保留并说明口径");
-  assert.ok(html.includes("!lastQueryIp&&v4r"), "手动查询不抢主卡");
+  assert.ok(html.includes("主卡按服务器直连 IPv6 显示（与竞品一致）"), "双栈警告保留并说明口径");
+  assert.ok(html.includes("回显 IPv6 只进次要行作分流对照，永不抢主卡"), "回显不抢主卡");
   assert.ok(html.includes('id="v6Title"'));
 });
 
@@ -2166,7 +2170,7 @@ test("v0.9.2 住宅原生防误扣：单源代理+段黑名单合计封顶10，�
 
 test("v0.9.3 层级：IP位置第一、测速第二、纯净度分数次要", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   // 位置头牌：大字地点 + 多源一致计数，在测速卡之前
   for (const needle of ["locHero", "locHeroPlace", "locHeroConsensus", "家定位源一致", "renderLocHero", "📍 IP 位置"]) {
     assert.ok(html.includes(needle), "位置头牌缺少：" + needle);
@@ -2188,7 +2192,7 @@ test("v0.9.3 层级：IP位置第一、测速第二、纯净度分数次要", ()
 
 test("v0.9.4 紧凑版：出口IP/测速缩小跟IPv6区域那么大", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   // 位置一行：国旗28px + 地点18px + IP + 一致计数同行
   for (const needle of [
     ".loc-hero{padding:12px 16px;border-width:1px;border-radius:12px;margin:12px 0}",
@@ -2225,7 +2229,7 @@ test("v0.9.4 紧凑版：出口IP/测速缩小跟IPv6区域那么大", () => {
 
 test("v0.9.5 主卡不用缓存旧出口 + 双卡再缩小", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   for (const needle of ["resetMainCards", "if(!ip||fresh)resetMainCards()",
     'qs.push("fresh=1")', 'fetch(url,{cache:"no-store"',
     "gen!==__queryGen", "不复用旧国内报告", "不复用旧 IPv6 报告",
@@ -2246,7 +2250,7 @@ test("v0.9.5 主卡不用缓存旧出口 + 双卡再缩小", () => {
 
 test("v0.9.6 测速缩红框高：默认一行+进度+端点，详情折叠不自动展开", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   const card = html.slice(html.indexOf('id="speedCard"'), html.indexOf('id="errorBox"'));
   assert.ok(card.indexOf('class="speed-row"') < card.indexOf('class="speed-bar"'));
   assert.ok(card.indexOf('class="speed-bar"') < card.indexOf('class="speed-ep"'));
@@ -2263,7 +2267,7 @@ test("v0.9.6 测速缩红框高：默认一行+进度+端点，详情折叠不�
 
 test("v0.9.7 所有收起避开滚动条 + 默认亮色可切换", async () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   assert.ok(html.includes('<html lang="zh-CN" data-theme="light">'), "默认亮色");
   assert.ok(html.includes('html[data-theme="light"]{color-scheme:light;'), "亮色变量完整");
   assert.ok(html.includes('html[data-theme="dark"]{color-scheme:dark;'), "深色变量完整");
@@ -2302,7 +2306,7 @@ test("v0.9.7 所有收起避开滚动条 + 默认亮色可切换", async () => {
 
 test("v0.9.8 双卡高度砍半", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   for (const needle of [
     ".exit-card{padding:8px 10px;border-radius:10px}",
     ".purity-ring{width:44px;height:44px}",
@@ -2317,9 +2321,9 @@ test("v0.9.8 双卡高度砍半", () => {
 });
 
 
-test("v0.9.9 去空白骨架 + 自动检测 IPv6 先行不先显香港 + src 绕缓存", async () => {
+test("v0.9.9 去空白骨架 + src 绕缓存（v0.9.24 主卡改服务器直连）", async () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   // 空白骨架整块移除，只剩紧凑检测中一行
   assert.ok(!html.includes('id="skeleton"'), "不得再有骨架空白块");
   assert.ok(!html.includes('class="skel"'), "不得再有骨架条");
@@ -2328,23 +2332,18 @@ test("v0.9.9 去空白骨架 + 自动检测 IPv6 先行不先显香港 + src 绕
     'class="detecting-row" id="detectingRow" hidden role="status"',
     ".detecting-row{display:flex;align-items:center;gap:8px;padding:7px 12px",
     ".detecting-row[hidden]{display:none}",
-    "setDetecting(true,ip?\"检测中…\":\"检测中…正在确认 IPv6 出口\")",
+    "setDetecting(true,ip?\"检测中…\":\"检测中…正在确认服务器直连出口\")",
   ]) assert.ok(html.includes(needle), "紧凑检测中行缺失：" + needle);
-  // 自动检测：先等 IPv6 回显（3 秒短超时、任一源先回），再直查 IPv6 主卡
-  const probeCall = html.indexOf("targetPromise=probeV6Echo(3000)");
-  const mainQuery = html.indexOf('qs.push("src=main")');
-  assert.ok(probeCall > 0 && mainQuery > probeCall, "主查询必须在 IPv6 回显确认之后");
+  // v0.9.24 自动检测不带 ip 查服务器直连 IP，不等回显、不被回显覆盖
+  assert.ok(!html.includes("probeV6Echo"), "不得再用 IPv6 回显决定主卡");
+  assert.ok(!html.includes("__autoV6ProbeFound"), "回显抢主卡标记须清除");
   for (const needle of [
-    "function probeV6Echo(timeoutMs)",
-    'ECHO_SOURCES.filter(function(s){return s[3]==="v6";})',
-    "window.__autoV6ProbeFound=!!v6",
-    "return {ip:v6?v6.ip:\"\",src:v6?v6.src:null,auto:true}",
+    'targetPromise=Promise.resolve(ip?{ip:ip,src:null,auto:false}:{ip:"",src:null,auto:true})',
     'qs.push("fresh=1")',
-    "主卡已是 IPv6（查询前先等 IPv6 回显、直查 IPv6）",
-    "不再二次查询/切换主卡，只把 IPv4 出口补到次要行",
+    "主卡 IPv6 只来自服务器直连连接",
+    "IPv4 回显只补次要行作分流对照，永不覆盖主卡",
     'fetch("/api/check?ip="+encodeURIComponent(v4Ip)+"&src=main&fresh=1"',
-    "window.__autoV6ProbeFound",
-  ]) assert.ok(html.includes(needle), "IPv6 先行缺失：" + needle);
+  ]) assert.ok(html.includes(needle), "服务器直连主卡缺失：" + needle);
   // v0.9.8 双卡砍半保留
   assert.ok(html.includes(".purity-ring{width:44px;height:44px}"), "双卡砍半不得回退");
   // 服务端：src=main/domestic/v6 即使不带 fresh=1 也绕缓存读
@@ -2368,7 +2367,7 @@ test("v0.9.9 去空白骨架 + 自动检测 IPv6 先行不先显香港 + src 绕
 
 test("v0.9.10 分数圆环放大到红框大小", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.10");
+  assert.equal(VERSION, "v0.9.25");
   const small = html.indexOf(".purity-ring{width:44px;height:44px}");
   const big = html.indexOf(".purity-ring{width:90px;height:90px;margin:0 0 2px auto}");
   assert.ok(big > small, "90px 圆环覆盖层必须在 44px 之后生效");
@@ -2377,4 +2376,433 @@ test("v0.9.10 分数圆环放大到红框大小", () => {
     ".ring-grade{font-size:12px}",
     "@media(max-width:560px){.purity-ring{width:72px;height:72px}.exit-score .ring-center .num{font-size:24px}",
   ]) assert.ok(html.includes(needle), "圆环放大缺失：" + needle);
+});
+
+test("v0.9.11 分数再放大 + 纯净度条进 IP 位置头牌", () => {
+  const html = renderPage();
+  assert.equal(VERSION, "v0.9.25");
+  const big90 = html.indexOf(".purity-ring{width:90px;height:90px");
+  const big120 = html.indexOf(".purity-ring{width:120px;height:120px");
+  assert.ok(big120 > big90, "120px 圆环覆盖层必须在 90px 之后生效");
+  for (const needle of [
+    ".exit-score .ring-center .num{font-size:40px}",
+    'id="locPurity"', 'id="locScaleMarker"', 'id="locScaleBubble"',
+    "function paintLocPurityBar(score,provisional)",
+    "paintLocPurityBar(r.score,provisional);",
+    "paintLocPurityBar(null,false);",
+  ]) assert.ok(html.includes(needle), "v0.9.11 缺失：" + needle);
+  assert.ok(html.indexOf('id="locPurity"') < html.indexOf('id="speedCard"'), "纯净度条应在位置头牌内、测速卡之前");
+});
+
+test("v0.9.12 页面减长：更多检测/页脚来源默认收起（工具箱 v0.9.14 进顶栏）", () => {
+  const html = renderPage();
+  assert.equal(VERSION, "v0.9.25");
+  for (const needle of [
+    'id="moreDetails"', 'id="toolsMenu"', 'class="footer-sources"',
+    "更多检测", "工具箱", "数据来源与署名（点开）",
+    ".more-body .probe-row{padding:3px 2px",
+    'var md=document.getElementById("moreDetails");if(md)md.open=true;',
+  ]) assert.ok(html.includes(needle), "v0.9.12 缺失：" + needle);
+  assert.ok(!html.includes('<details class="card more-details" id="moreDetails" open'), "更多检测默认应收起");
+  assert.ok(html.includes('id="toolsMenuBtn"') && !html.includes('id="toolsDetails"'), "工具箱 v0.9.14 在顶栏，下方区撤掉");
+  // 位置/测速/双卡/IPv6 在折叠区之前保持可见
+  const more = html.indexOf('id="moreDetails"');
+  for (const id of ['id="locHero"','id="speedCard"','id="domCard"','id="exitCard"','id="v6Card"'])
+    assert.ok(html.indexOf(id) > -1 && html.indexOf(id) < more, id + " 应在折叠区前可见");
+  for (const id of ['id="aiGrid"','id="connGrid"','id="splitList"','id="tool-status"'])
+    assert.ok(html.indexOf(id) > more, id + " 应收进更多检测");
+  assert.ok(html.indexOf('id="greetCard"') > -1 && html.indexOf('id="greetCard"') < more,
+    "问候卡 v0.9.15 默认显示，不收进更多检测");
+});
+
+test("v0.9.12 国内 IP 默认隐藏全站一致（分流/小结/历史/WebRTC/复制）", () => {
+  const html = renderPage();
+  for (const needle of [
+    "function registerDomesticIps(report,results)",
+    "registerDomesticIps(report,results); // v0.9.12 先登记国内 IP 再渲染回显/分流，默认打码",
+    'if(slot==="foreign")return !!ipDefaultHiddenSet[ip];',
+    'id="locHeroEye"', 'eyeBtnHtml(r.ip,"foreign")',
+    '"IP："+maskIp(r.ip,"foreign")',
+    "maskDomIp(domIpFound)",
+    'maskIp(ip,"split"+gi)', 'maskIp(ip,"hist"+hi)', 'maskIp(c.ip,"rtc"+i)',
+  ]) assert.ok(html.includes(needle), "国内默认隐藏缺失：" + needle);
+  // 登记必须在回显/分流渲染之前
+  assert.ok(html.indexOf("registerDomesticIps(report,results); // v0.9.12") < html.indexOf('maskIp(ip,"split"+gi)'));
+});
+
+test("v0.9.14 顶栏工具箱 + 分流两行汇总（站长确认）", () => {
+  const html = renderPage();
+  assert.equal(VERSION, "v0.9.25");
+  assert.ok(html.indexOf('id="toolsMenuBtn"') < html.indexOf('class="kw-chips"'), "工具箱入口在顶栏空白处");
+  assert.ok(html.indexOf('id="toolsMenu"') < html.indexOf('id="locHero"'));
+  assert.ok(!html.includes('id="toolsDetails"') && !html.includes('class="card tools-top"'), "下方工具箱区须撤掉");
+  assert.ok(html.includes(".tools-menu .tools-grid{grid-template-columns:repeat(4,1fr)"));
+  assert.ok(html.includes(".wrap>.card,.wrap>.kw-chips,.wrap>.promo-row{max-width:100%"), "统一容器防全宽乱版");
+  const toolsBlock = html.slice(html.indexOf('id="toolsMenu"'), html.indexOf('class="kw-chips"'));
+  assert.equal((toolsBlock.match(/class="tool-card"/g) || []).length, 12, "顶栏工具箱须 12 个工具");
+  assert.ok(html.includes('aria-expanded="false"') && html.includes("setTools(menu.hidden)"), "工具箱点开/收起");
+  for (const needle of [
+    'id="splitSummary"', 'id="splitDetails"', "逐家回显明细（点开）",
+    "国内直连 / 国外出口两行汇总",
+    'summaryRow("国内直连",domIps,domCount', 'summaryRow("国外出口",forIps,forCount',
+    "未读到国内直连出口", "个回显端点",
+  ]) assert.ok(html.includes(needle), "v0.9.14 缺失：" + needle);
+  assert.ok(!html.includes('<details class="split-details" id="splitDetails" open'), "逐家明细默认应收起");
+  assert.ok(html.indexOf('id="splitSummary"') < html.indexOf('id="splitDetails"'), "汇总须在明细折叠前");
+  assert.ok(html.indexOf('id="splitDetails"') < html.indexOf('id="echoList"'), "逐家回显须收进折叠");
+  assert.ok(html.indexOf('id="echoList"') < html.indexOf('id="splitList"'));
+  assert.ok(html.includes('maskIp(ip2,"split"+gi2)'));
+});
+
+test("v0.9.15 纯净度条参考比例 30/20/20/10/10/10 + 问候默认显示", () => {
+  const html = renderPage();
+  assert.equal(VERSION, "v0.9.25");
+  // 头牌 + 详情两条：分段与标签各一份，flex 比例计数须严格对应 30/20/20/10/10/10
+  assert.equal((html.match(/class="band-scale purity-scale"/g) || []).length, 2, "头牌与详情各一条纯净度条");
+  assert.equal((html.match(/style="flex:30;/g) || []).length, 2, "0-30 高风险段 x2");
+  assert.equal((html.match(/style="flex:20;/g) || []).length, 4, "30-50/50-70 段 x2");
+  assert.equal((html.match(/style="flex:10;/g) || []).length, 6, "70-80/80-90/90-100 段 x2");
+  assert.equal((html.match(/<span style="flex:30">高风险<\/span>/g) || []).length, 2);
+  assert.equal((html.match(/<span style="flex:10">极度纯净<\/span>/g) || []).length, 2);
+  for (const needle of [
+    'id="locPurityLabels"', 'id="purityLabels"', "purity-scale-nums", "purity-scale-labels",
+    '<span style="left:30%">30</span>', '<span style="left:70%">70</span>',
+    '<span style="left:90%">90</span>', "中风险", "低风险", "正常", "纯净",
+    "function purityBand(purity)", "function paintPurityBar(",
+    'm.style.left=purity+"%"', ".loc-purity{margin:34px 2px 0}",
+    ".scale-wrap{margin:34px 2px 2px}",
+  ]) assert.ok(html.includes(needle), "v0.9.15 缺失：" + needle);
+  assert.ok(!html.includes("0 极度纯净</span><span>25</span>"), "旧风险刻度标签须撤掉");
+  assert.ok(!html.includes("locScalePin") && !html.includes("scalePin"), "旧针线标点须撤掉，不挡字");
+  // 分段顺序左红右绿
+  const bar = html.slice(html.indexOf('class="band-scale purity-scale"'));
+  const order = ["#e5392e", "#f57c00", "#f2c200", "#8bc34a", "#43a047", "#16803c"]
+    .map((c) => bar.indexOf(c));
+  assert.ok(order.every((v, i) => v > -1 && (i === 0 || v > order[i - 1])), "分段须左红右绿顺序");
+  // 问候默认显示在更多检测折叠之前
+  assert.ok(html.indexOf('id="greetCard"') < html.indexOf('id="moreDetails"'), "问候卡默认可见");
+  assert.ok(!html.includes("服务状态 · 网络小结"), "更多检测摘要不再含网络小结");
+});
+
+test("v0.9.16 来源/属性徽标放大到红框宽（双卡）", () => {
+  const html = renderPage();
+  assert.equal(VERSION, "v0.9.25");
+  for (const needle of [
+    ".exit-card .attr-badges{width:min(260px,100%);gap:6px;margin-top:6px;flex-wrap:nowrap}",
+    ".exit-card .attr-badge{flex:1 1 0;justify-content:center;font-size:17px;font-weight:800;padding:8px 6px",
+    ".exit-card .attr-badge small{font-size:11px}",
+    "@media(max-width:560px){.exit-card .attr-badges{width:min(240px,100%)}.exit-card .attr-badge{font-size:15px",
+    'id="domAttrNative"', 'id="domAttrType"', 'id="exitAttrNative"', 'id="exitAttrType"',
+  ]) assert.ok(html.includes(needle), "v0.9.16 缺失：" + needle);
+  // 放大覆盖层须在 v0.9.8 小徽标之后生效
+  assert.ok(html.indexOf(".exit-card .attr-badge{flex:1 1 0") > html.indexOf(".attr-badge{font-size:11px;padding:2px 8px}"));
+});
+
+test("v0.9.17 纯净度条压扁：上下空白收紧、气泡贴近、标签完整", () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  for (const needle of [
+    ".loc-purity{margin:34px 2px 0}",
+    ".scale-wrap{margin:34px 2px 2px}",
+    ".scale-bubble{bottom:14px",
+    "padding-bottom:2px}",
+  ]) assert.ok(html.includes(needle), "v0.9.17 缺失：" + needle);
+  assert.ok(!html.includes("margin:48px 2px"), "旧 48px 空白应清除");
+});
+
+
+test("v0.9.18 住宅/移动 ASN 数据库 + 刷新当前位置 + BIGLOBE 无星", async () => {
+  assert.equal(VERSION, "v0.9.25");
+  // 系统化 ASN 库：不逐 IP 手加，BIGLOBE/NTT/各国 ISP 自动识别
+  assert.equal(classifyByOrg("BIGLOBE Inc.", "AS2518"), "residential-suspected");
+  assert.equal(classifyByOrg("Unknown Access", "AS2518"), "residential-suspected");
+  assert.equal(classifyByOrg("Unknown Access", "AS4713"), "residential-suspected"); // NTT OCN
+  assert.equal(classifyByOrg("Unknown Access", "AS7922"), "residential-suspected"); // Comcast
+  assert.equal(classifyByOrg("Unknown Access", "AS3320"), "residential-suspected"); // Deutsche Telekom
+  assert.equal(classifyByOrg("NTT DOCOMO, INC.", "AS9605"), "mobile-suspected");
+  assert.equal(classifyByOrg("T-Mobile USA", "AS21928"), "mobile-suspected");
+  assert.equal(classifyByOrg("Hostinger International", "AS47583"), "datacenter-suspected");
+  assert.equal(classifyByOrg("Unknown Networks", "AS47583"), "datacenter-suspected");
+  assert.equal(classifyByOrg("BIGLOBE IDC", "AS2518"), "datacenter-suspected"); // 机房优先
+  // 定位全挂兜底：ASN 注册国推测
+  assert.equal(inferLocationFromOrg("BIGLOBE Inc.", "AS2518").countryCode, "JP");
+  assert.equal(inferLocationFromOrg("Unknown", "AS7922").countryCode, "US");
+  const html = renderPage();
+  assert.ok(html.includes('id="locRefreshBtn"') && html.includes("刷新当前位置"));
+  assert.ok(html.indexOf('id="locRefreshBtn"') > html.indexOf('id="locHero"'));
+  assert.ok(html.indexOf('id="locRefreshBtn"') < html.indexOf('id="speedCard"'));
+  assert.ok(html.includes('query("",true)'), "刷新当前位置须强制当前出口重查");
+  // BIGLOBE 真机形状：东京原生住宅，proxycheck 已查风险6 → 住宅推测、无星
+  const ip = "210.147.155.135";
+  const r = await buildReport(ip, { proxycheckKey: "k", fetchFn: v08Fetch({
+    loc: locOf("Japan", "JP", 2518, "BIGLOBE Inc."),
+    pc: { status: "ok", [ip]: { proxy: "no", type: "Business", risk: 6, provider: "BIGLOBE" } },
+    rdap: { name: "BIGLOBE", country: "JP", port43: "whois.apnic.net" },
+  }) });
+  assert.ok(r.network.type.includes("住宅"), r.network.type);
+  assert.equal(r.flags.native, true);
+  assert.equal(r.provisional, false);
+  assert.ok(!r.purityDisplay.includes("*"), r.purityDisplay);
+  // RDAP 无注册国时 ASN 注册国兜底原生推测
+  const r2 = await buildReport(ip, { proxycheckKey: "k", fetchFn: v08Fetch({
+    loc: locOf("Japan", "JP", 2518, "BIGLOBE Inc."),
+    pc: { status: "ok", [ip]: { proxy: "no", type: "Business", risk: 6, provider: "BIGLOBE" } },
+    rdap: { name: "BIGLOBE", port43: "whois.apnic.net" },
+  }) });
+  assert.equal(r2.flags.native, true);
+  assert.equal(r2.flags.nativeInferred, true);
+});
+
+
+test("v0.9.19 ASN 名单自动更新：GitHub 拉取/KV缓存24h/失败回退内嵌", async () => {
+  assert.equal(VERSION, "v0.9.25");
+  assert.ok(ASN_LISTS_URL_DEFAULT.includes("raw.githubusercontent.com/KJGX66F/IPGo/main/asn-lists.json"));
+  const remote = embeddedAsnLists();
+  remote.updatedAt = "2026-12-20";
+  remote.residential[64500] = "JP"; // 远程新增住宅 ASN，内嵌没有
+  assert.equal(normalizeAsnLists(remote).residential[64500], "JP");
+  assert.equal(normalizeAsnLists({ schemaVersion: 1, residential: {}, mobile: {}, datacenter: [] }), null, "残缺名单整份拒绝");
+  assert.equal(normalizeAsnLists(null), null);
+  const kvStore = new Map();
+  const env = { CACHE_KV: {
+    get: async (k) => kvStore.get(k) || null,
+    put: async (k, v) => { kvStore.set(k, v); },
+  } };
+  let fetches = 0;
+  const fetchOk = async (url) => {
+    fetches += 1;
+    assert.equal(url, ASN_LISTS_URL_DEFAULT);
+    return { ok: true, status: 200, json: async () => remote };
+  };
+  try {
+    resetAsnListsCache();
+    assert.equal(classifyByOrg("Unknown Access", "AS64500"), "unknown", "更新前内嵌无此 ASN");
+    const t0 = Date.parse("2026-12-19T12:00:00Z");
+    const first = await loadAsnLists(env, fetchOk, t0);
+    assert.equal(first.source, "github");
+    assert.equal(classifyByOrg("Unknown Access", "AS64500"), "residential-suspected", "远程名单生效不用改代码");
+    assert.equal(asnCountry("AS64500"), "JP");
+    assert.ok(kvStore.has("asn-lists:v1"), "拉取后写 KV");
+    // 24 小时内内存缓存，不重复拉
+    await loadAsnLists(env, fetchOk, t0 + 3600 * 1000);
+    assert.equal(fetches, 1);
+    // 内存清掉后 KV 24 小时内命中，不拉 GitHub
+    resetAsnListsCache();
+    const fromKv = await loadAsnLists(env, fetchOk, t0 + 2 * 3600 * 1000);
+    assert.equal(fromKv.source, "kv");
+    assert.equal(fetches, 1);
+    assert.equal(classifyByOrg("Unknown Access", "AS64500"), "residential-suspected");
+    // 超 24 小时重新拉
+    await loadAsnLists(env, fetchOk, t0 + 25 * 3600 * 1000);
+    assert.equal(fetches, 2);
+    // 拉取失败回退内嵌：BIGLOBE 仍识别，远程新增消失，1 小时内不重试
+    resetAsnListsCache();
+    const down = async () => { fetches += 1; throw new Error("down"); };
+    const fb = await loadAsnLists({}, down, t0);
+    assert.equal(fb.source, "embedded");
+    assert.equal(classifyByOrg("BIGLOBE Inc.", "AS2518"), "residential-suspected");
+    assert.equal(classifyByOrg("Unknown Access", "AS64500"), "unknown");
+    const before = fetches;
+    await loadAsnLists({}, down, t0 + 60 * 1000);
+    assert.equal(fetches, before, "失败后 1 小时内不重试");
+    // 校验失败同样回退内嵌
+    resetAsnListsCache();
+    const bad = await loadAsnLists({}, async () => ({ ok: true, status: 200, json: async () => ({ schemaVersion: 1 }) }), t0);
+    assert.equal(bad.source, "embedded");
+    // 关闭自动更新只用内嵌
+    resetAsnListsCache();
+    const off = await loadAsnLists({ ASN_LISTS_DISABLE: "1" }, fetchOk, t0);
+    assert.equal(off.source, "embedded");
+    assert.equal(asnListsInfo().residential >= 90, true);
+  } finally {
+    resetAsnListsCache();
+  }
+});
+
+test("v0.9.20 问候卡地区地图背景 + 鸡汤问候句按时段轮换", () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  for (const needle of ['id="greetMap"', 'id="greetMapAttr"', "© OpenStreetMap contributors",
+    'class="greet-shade"', 'class="greet-in"', ".greet.has-map", ".greet .quote"]) {
+    assert.ok(html.includes(needle), needle);
+  }
+  // 出口卡与问候卡共用同一 OSM 瓦片函数，问候背景跟随当前地区经纬度
+  assert.ok(html.split("mapTileUrl(loc.latitude,loc.longitude)").length - 1 >= 2,
+    "问候卡背景须用当前地区经纬度拼 OSM 瓦片");
+  assert.ok(html.includes('greetAttr.hidden=false'), "有地图时显示 OSM 署名");
+  // 鸡汤句各时段齐全（原创），v0.9.22 起扩库随机（细节见 v0.9.22 专测）
+  for (const needle of ["夜色再深", "新的一天从容开始", "一步一步来", "停一停、吃口热饭",
+    "下午的风很轻", "忙了一天", "GREETING_QUOTES", "currentGreetingQuote(now)", '<span class="quote">']) {
+    assert.ok(html.includes(needle), needle);
+  }
+  // 问候卡仍默认显示在更多检测之前
+  assert.ok(html.indexOf('id="greetCard"') < html.indexOf('id="moreDetails"'), "问候卡默认可见");
+});
+
+test("v0.9.21 问候卡深蓝渐变白字 + 鸡汤句同行", () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  // 参考出口卡的深蓝渐变底，白字不随主题变色
+  assert.ok(html.includes(".greet{position:relative;overflow:hidden;isolation:isolate;color:#fff;border-color:transparent;background:linear-gradient(125deg,#10222f 0%,#173a4d 55%,#0e5d8f 100%)}"),
+    "问候卡须为深蓝渐变底白字");
+  // 地区地图纹理看得见（opacity .5），深色遮罩左浓右淡保可读
+  assert.ok(html.includes(".greet-map{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.5"),
+    "地图纹理须看得见");
+  assert.ok(html.includes(".greet-shade{position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(90deg,rgba(8,20,30,.72) 0%,rgba(8,20,30,.38) 58%,rgba(8,20,30,.08) 100%)}"),
+    "深色遮罩保白字可读");
+  assert.ok(!html.includes('html[data-theme="dark"] .greet-shade'), "两主题同一深蓝底，不再分主题遮罩");
+  // 鸡汤句同行跟在问候语后面，不再单独成块
+  assert.ok(html.includes("'<span class=\"quote\">'+esc(quote)+\"</span></p>\""),
+    "鸡汤句须同行跟在问候语后");
+  assert.ok(!html.includes('<p class="quote">'), "鸡汤句不得再单独成段");
+  assert.ok(html.includes(".greet .quote{font-weight:700;color:#8fd8ff}"), "鸡汤句浅蓝粗体同行显示");
+  assert.ok(!html.includes(".greet .quote{font-weight:700;color:var(--accent);border-left"), "旧鸡汤块样式须清除");
+  // 落款与 OSM 署名在深蓝底上可读
+  assert.ok(html.includes(".greet .sig{color:rgba(255,255,255,.75)}"), "落款浅白可读");
+  assert.ok(html.includes("color:rgba(255,255,255,.85);background:rgba(8,20,30,.55)"), "OSM 署名深底浅字");
+});
+
+test("v0.9.22 鸡汤扩库随机 + 节日问候优先（公历+农历）", () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  // 旧按天轮换已清除，节日判定走 Intl 中国历
+  assert.ok(!html.includes("dayOfYear"), "旧按天轮换须清除");
+  for (const needle of ["GREETING_QUOTES", "HOLIDAY_GREETINGS", "holidayGreetingKey",
+    "pickGreetingQuote", "currentGreetingQuote", "en-u-ca-chinese", "Math.random"]) {
+    assert.ok(html.includes(needle), needle);
+  }
+  // 抽出纯函数段真实执行验证（不只查字符串）
+  const start = html.indexOf("var GREETING_QUOTES=");
+  const end = html.indexOf("function renderGreeting()");
+  assert.ok(start >= 0 && end > start, "问候纯函数段须可抽取");
+  const api = new Function(html.slice(start, end) +
+    ";return {GREETING_QUOTES,HOLIDAY_GREETINGS,greetingPeriod,lunarMonthDay,holidayGreetingKey,pickGreetingQuote,currentGreetingQuote};")();
+  // 鸡汤扩库：6 时段各 8 句共 48 句，全部不重复
+  const pools = Object.values(api.GREETING_QUOTES);
+  assert.equal(pools.length, 6, "6 个时段");
+  for (const pool of pools) assert.equal(pool.length, 8, "每时段 8 句");
+  const all = pools.flat();
+  assert.equal(all.length, 48, "共 48 句");
+  assert.equal(new Set(all).size, 48, "48 句不重复");
+  // 非节日随机：同一时段 rand 两端取到不同句，且都出自该时段池
+  const plain = new Date(2026, 11, 19, 10, 0); // 2026-12-19 上午，非节日
+  assert.equal(api.holidayGreetingKey(plain), "", "普通日子无节日");
+  const first = api.pickGreetingQuote(plain, () => 0);
+  const last = api.pickGreetingQuote(plain, () => 0.999);
+  assert.notEqual(first, last, "随机两端应不同句");
+  assert.ok(api.GREETING_QUOTES.forenoon.includes(first) && api.GREETING_QUOTES.forenoon.includes(last),
+    "普通日子只从时段鸡汤池取句");
+  // 同一次打开内多次渲染不跳句（刷新页面才换）
+  assert.equal(api.currentGreetingQuote(plain), api.currentGreetingQuote(plain), "同页多次渲染同一句");
+  // 节日优先于鸡汤：公历 + 农历 + 节气 + 第几个星期几
+  const cases = [
+    [new Date(2026, 0, 1, 10), "元旦"],        // 公历元旦
+    [new Date(2026, 1, 17, 10), "春节"],       // 农历正月初一
+    [new Date(2026, 1, 16, 10), "除夕"],       // 明天正月初一
+    [new Date(2026, 2, 3, 10), "元宵"],        // 农历正月十五
+    [new Date(2026, 3, 5, 10), "清明"],        // 清明节气
+    [new Date(2026, 4, 10, 10), "母亲节"],     // 5 月第二个周日
+    [new Date(2026, 5, 19, 10), "端午"],       // 农历五月初五
+    [new Date(2026, 5, 21, 10), "父亲节"],     // 6 月第三个周日
+    [new Date(2026, 8, 25, 10), "中秋"],       // 农历八月十五
+    [new Date(2026, 9, 1, 10), "国庆"],        // 公历国庆
+    [new Date(2020, 9, 1, 10), "双节"],        // 国庆+中秋同日
+    [new Date(2026, 11, 22, 10), "冬至"],      // 冬至节气
+    [new Date(2026, 11, 25, 10), "圣诞"],      // 公历圣诞
+  ];
+  for (const [date, word] of cases) {
+    const quote = api.pickGreetingQuote(date, () => 0);
+    assert.ok(quote.includes(word), `${date.toDateString()} 应为${word}问候，实际：${quote}`);
+    assert.ok(!all.includes(quote), `${word}当天不得用普通鸡汤`);
+  }
+  // 闰月不算节日：2025-07-25 闰六月初一
+  const leap = api.lunarMonthDay(new Date(2025, 6, 25, 12));
+  assert.deepEqual(leap, { month: 6, day: 1, leap: true }, "闰六月初一须识别闰月");
+  assert.equal(api.holidayGreetingKey(new Date(2025, 6, 25, 10)), "", "闰月不触发节日问候");
+});
+
+test("v0.9.23 快+准：CF 定位秒出 + 12 源后台校正 + 慢源早放弃", async () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  // 前端：fast 秒渲染服务器直连定位，标注核对中，完整报告回来校正
+  for (const needle of ['fetch("/api/check?phase=fast"', "Cloudflare 定位 · 12 源核对中…",
+    'targetPromise=Promise.resolve(ip?{ip:ip,src:null,auto:false}:{ip:"",src:null,auto:true})', "locHeroPlace", "gen!==__queryGen||!f||!f.ok||!f.location||lastReport"]) {
+    assert.ok(html.includes(needle), needle);
+  }
+  // 服务端 fast：只回 CF 连接数据，不查上游（fetchFn 被调用即失败）
+  let upstreamCalls = 0;
+  const noUpstream = async () => { upstreamCalls++; throw new Error("fast 不许查上游"); };
+  const req = new Request("http://x/api/check?phase=fast", { headers: { "cf-connecting-ip": "103.251.239.213" } });
+  Object.defineProperty(req, "cf", { value: { country: "HK", region: "Kowloon", city: "Hong Kong",
+    timezone: "Asia/Hong_Kong", latitude: "22.32", longitude: "114.17", asn: 401254, asOrganization: "NETSOLVE" } });
+  const res = await handleRequest(req, {}, noUpstream);
+  const body = await res.json();
+  assert.equal(upstreamCalls, 0, "fast 阶段零上游调用");
+  assert.equal(body.fast, true);
+  assert.equal(body.ip, "103.251.239.213");
+  assert.equal(body.location.countryCode, "HK");
+  assert.equal(body.location.city, "Hong Kong");
+  assert.equal(body.location.source, "Cloudflare 连接数据");
+  assert.equal(body.network.asn, "AS401254");
+  // 无 cf 时如实 location=null，不编造
+  const req2 = new Request("http://x/api/check?phase=fast", { headers: { "cf-connecting-ip": "8.8.8.8" } });
+  const body2 = await (await handleRequest(req2, {}, noUpstream)).json();
+  assert.equal(body2.location, null, "无 CF 数据不编位置");
+  assert.equal(upstreamCalls, 0);
+});
+
+test("v0.9.24 主出口=服务器直连 IP：回显香港 vs 服务器荷兰，主卡荷兰", async () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  // 前端自动检测不带 ip（服务端取 cf-connecting-ip），回显永不覆盖主卡
+  assert.ok(html.includes('targetPromise=Promise.resolve(ip?{ip:ip,src:null,auto:false}:{ip:"",src:null,auto:true})'));
+  assert.ok(!html.includes("probeV6Echo") && !html.includes("__autoV6ProbeFound"));
+  assert.ok(html.includes("主出口 · 服务器直连") && html.includes("回显仅作分流对照"));
+  assert.ok(html.includes("回显 IPv6 只进次要行作分流对照，永不抢主卡"));
+  // 服务端 fixture：服务器直连荷兰 109.104.153.117（竞品同款），
+  // 即使浏览器回显被分流到香港 103.251.239.213，主报告也恒为荷兰 IP。
+  const down = async () => { throw new Error("down"); };
+  const req = new Request("https://example.test/api/check?src=main&fresh=1",
+    { headers: { "cf-connecting-ip": "109.104.153.117" } });
+  Object.defineProperty(req, "cf", { value: { country: "NL", region: "North Holland", city: "Amsterdam",
+    timezone: "Europe/Amsterdam", latitude: "52.37", longitude: "4.89", asn: 136258, asOrganization: "BrainStorm Network, Inc" } });
+  const body = await (await handleRequest(req, {}, down)).json();
+  assert.equal(body.ip, "109.104.153.117", "主卡须为服务器直连荷兰 IP，不是回显香港 IP");
+  assert.equal(body.ipSource, "server");
+  assert.equal(body.location.countryCode, "NL");
+  // fast 阶段同口径
+  const fast = await (await handleRequest(new Request("https://example.test/api/check?phase=fast",
+    { headers: { "cf-connecting-ip": "109.104.153.117" } }), {}, down)).json();
+  assert.equal(fast.ip, "109.104.153.117");
+  assert.equal(fast.ipSource, "server");
+  // 服务器连接本身是 IPv6 时主卡 IPv6 优先（不靠回显）
+  const req6 = new Request("https://example.test/api/check?src=main&fresh=1",
+    { headers: { "cf-connecting-ip": "2a09:bac5:1efc:183c::26a:40" } });
+  const body6 = await (await handleRequest(req6, {}, down)).json();
+  assert.equal(body6.ip, "2a09:bac5:1efc:183c::26a:40");
+  assert.equal(body6.ipSource, "server");
+  assert.ok(html.includes("主出口 · IPv6 服务器直连（优先显示）"));
+  // 手动查询标 query，不冒充服务器直连
+  const manual = await (await handleRequest(new Request(
+    "https://example.test/api/check?ip=103.251.239.213&src=main&fresh=1",
+    { headers: { "cf-connecting-ip": "109.104.153.117" } }), {}, down)).json();
+  assert.equal(manual.ip, "103.251.239.213");
+  assert.equal(manual.ipSource, "query");
+});
+
+test("v0.9.25 中文位置：国家 Intl.DisplayNames + 省市词典，头牌/卡片/问候共用", () => {
+  assert.equal(VERSION, "v0.9.25");
+  const html = renderPage();
+  assert.ok(html.includes('new Intl.DisplayNames(["zh-CN"],{type:"region"})'));
+  assert.ok(html.includes("zhPlace(loc)") && html.includes("zhCity(loc)"));
+  assert.ok(!html.includes("[loc.country,loc.region,loc.city].filter(Boolean)"), "位置显示不得再直拼英文");
+  const m = html.match(/var ZH_PLACE=[\s\S]*?(?=\/\/ v0\.9\.3 层级第一位)/);
+  assert.ok(m, "须能抽出中文地名函数");
+  const zh = new Function(m[0] + ";return {zhPlace,zhCity};")();
+  assert.equal(zh.zhPlace({country:"Italy",countryCode:"IT",region:"Tuscany",city:"Florence"}), "意大利 · 托斯卡纳 · 佛罗伦萨");
+  assert.equal(zh.zhPlace({country:"NL",countryCode:"NL",region:"North Holland",city:"Amsterdam"}), "荷兰 · 北荷兰省 · 阿姆斯特丹");
+  assert.equal(zh.zhPlace({country:"Hong Kong",countryCode:"HK",region:"Kowloon",city:"Hong Kong"}), "香港 · 九龙");
+  assert.equal(zh.zhPlace({country:"China",countryCode:"CN",region:"Guangdong",city:"Jieyang"}), "中国 · 广东 · 揭阳");
+  assert.equal(zh.zhCity({country:"Italy",countryCode:"IT",region:"Tuscany",city:"Florence"}), "佛罗伦萨");
+  assert.equal(zh.zhPlace({country:"Italy",countryCode:"IT",region:"Somewhere",city:"Nowhereville"}), "意大利 · Somewhere · Nowhereville", "未收录保留英文不编");
 });

@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.10";
+export const VERSION = "v0.9.25";
 
 // 公开黑名单（免费公开查询）。weight：UCEPROTECT 按整段封、邻居连坐，只算半家。
 // Spamhaus 拒绝公共解析器查询，单独标「无法检测」。
@@ -180,7 +180,7 @@ export function parseDnsblResponse(json) {
   return "unknown";
 }
 
-const DATACENTER_KEYWORDS = [
+const EMBEDDED_DATACENTER_KEYWORDS = [
   "amazon", "google cloud", "google llc", "microsoft azure", "microsoft corporation", "digitalocean", "vultr", "linode",
   "ovh", "hetzner", "cloudflare", "oracle cloud", "alibaba cloud", "tencent cloud",
   // v0.6.4 多信号：常见托管/机房/CDN 运营商品牌（名称不含 hosting/cloud 也能识别；
@@ -189,25 +189,33 @@ const DATACENTER_KEYWORDS = [
   "contabo", "netcup", "leaseweb", "scaleway", "upcloud", "kamatera", "hostwinds",
   "servermania", "ionos", "akamai", "fastly", "gcore", "bunnycdn", "cdn77", "keycdn",
   "ucloud", "qingcloud", "baidu cloud", "huawei cloud", "volcengine", "bytedance cloud",
+  // v0.9.18 自动审计补齐托管品牌（不用站长逐个报）：建站/云平台/CDN
+  "hostinger", "godaddy", "bluehost", "hostgator", "dreamhost", "siteground", "kinsta",
+  "wp engine", "vercel", "netlify", "heroku", "railway", "fly.io", "render", "digital ocean",
+  "namesilo", "namecheap", "porkbun", "gandi", "aruba cloud", "timeweb", "selectel", "beget",
   "hosting", "datacenter", "data center", "data-center", "vps", "cloud server", "dedicated server",
   "机房", "托管", "云服务器",
 ];
 // 已知托管/机房 ASN 小名单（公开 ASN 目录核对）：名称换马甲时 ASN 仍可识别。
-const DATACENTER_ASNS = new Set([
+const EMBEDDED_DATACENTER_ASNS = [
   38136, // Akari Networks
   9009, 212238, // M247 / Datacamp
   24940, 16276, 14061, 20473, 63949, // Hetzner / OVH / DigitalOcean / Vultr / Linode
   16509, 14618, 15169, 8075, 31898, // AWS / Google / Microsoft / Oracle
   45102, 132203, 13335, 20940, 54113, // Alibaba / Tencent / Cloudflare / Akamai / Fastly
-  60068, 51167, 51167, 214961, // CDN77 / Contabo 等
-]);
+  60068, 51167, 214961, // CDN77 / Contabo 等
+  // v0.9.18 自动审计补齐已知托管 ASN（名称换马甲时 ASN 仍可识别）
+  8560, 197540, 12876, 47583, 36352, 40676, 53667, 8100, 23470, 55286, // IONOS/netcup/Scaleway/Hostinger/ColoCrossing/Psychz/FranTech/QuadraNet/ReliableSite/ServerMania
+  63949, 20473, 14061, 16276, 24940, 16509, 14618, 15169, 8075, 31898,
+  45102, 132203, 13335, 20940, 54113, 9009, 212238, 38136,
+];
 // 短词用词边界匹配，避免误伤（如 org 名里恰好含 idc 字母串的普通单词）
 const DATACENTER_WORDS = ["idc", "cloud", "server", "host"];
 
 // 住宅推测（v0.6.2）：无 proxycheck 密钥时，凭已知宽带运营商名称/ASN 推测住宅属性。
 // 这是启发式推测、不是权威判定，页面必须带「推测」；机房关键词永远优先，
 // 避免 CHINANET-IDC、Comcast Business Hosting 这类混合名称被误判住宅。
-const RESIDENTIAL_KEYWORDS = [
+const EMBEDDED_RESIDENTIAL_KEYWORDS = [
   "chinanet", "chinatelecom", "china telecom", "中国电信",
   "china unicom", "china169", "中国联通",
   "china mobile", "chinamobile", "cmnet", "中国移动",
@@ -222,16 +230,178 @@ const RESIDENTIAL_KEYWORDS = [
   "orange france", "vodafone home", "telefonica", "movistar", "tim telecom italia",
   "kpn", "ziggo", "telenor", "telia", "swisscom", "proximus", "telstra", "optus",
   "sk broadband", "kt corporation", "lg uplus", "chunghwa telecom", "hinet", "hkbn", "hkt",
+  // v0.9.18 自动审计补齐各国住宅宽带品牌（BIGLOBE 真机漏判后系统补，不逐 IP 手加）
+  "biglobe", "so-net", "nuro", "ntt communications", "ntt east", "ntt west", "ocn",
+  "singtel", "starhub", "myrepublic", "far eastone", "taiwan fixed network",
+  "jio", "airtel broadband", "act fibernet", "tm net", "unifi", "maxis fibre",
+  "pldt", "converge ict", "viettel", "fpt telecom", "vnpt", "true online", "ais fibre", "3bb",
+  "indihome", "telkom indonesia", "first media", "biznet", "aussie broadband", "tpg telecom",
+  "free sas", "bouygues telecom", "fastweb", "wind tre", "virgin media", "talktalk",
+  "spectrum", "astound", "mediacom", "sparklight", "windstream", "centurylink", "lumen technologies",
+  "telus", "shaw communications", "videotron", "claro", "vivo", "totalplay", "telmex",
 ];
-// 已知中国宽带/接入网 ASN（小名单，2026-12-18 核对公开 ASN 目录）：
-// 电信骨干与广东接入、联通骨干与广东接入、移动骨干与广东接入、广电、广东有线。
-// 只作住宅推测依据；同一 ASN 也可能含政企/移动用户，所以不冒充数据源判定。
-const RESIDENTIAL_ASNS = new Set([
-  4134, 4812, 134774, 136199, 140308, 140309, // 中国电信 / CHINANET
-  4808, 4837, 17816, // 中国联通 / China169
-  56040, 9808, // 中国移动 / CMNET
-  58834, 146788, // 广东有线 / 中国广电
-]);
+// v0.9.18 住宅/移动 ASN 数据库（系统化，不逐 IP 手加）：ASN → 注册国。
+// 覆盖中/日/韩/港台/东南亚/欧美澳主要接入运营商；只作「推测」依据，
+// 同一 ASN 也可能含政企/移动用户，权威数据源投票（权重3）永远压过启发式（权重1）。
+// 注册国同时用于原生/广播兜底与定位全挂时归属国推测（如 BIGLOBE AS2518 → JP）。
+const EMBEDDED_RESIDENTIAL_ASN_COUNTRY = {
+  // 中国：电信/联通/移动/广电接入网
+  4134:"CN",4812:"CN",4809:"CN",134774:"CN",136199:"CN",140308:"CN",140309:"CN",
+  4808:"CN",4837:"CN",9929:"CN",17816:"CN",56040:"CN",9808:"CN",58834:"CN",146788:"CN",
+  // 日本：BIGLOBE/NTT OCN/SoftBank/KDDI/So-net 等家宽
+  2518:"JP",4713:"JP",17676:"JP",2516:"JP",2527:"JP",7506:"JP",10010:"JP",18126:"JP",
+  // 韩国/港台
+  4766:"KR",9318:"KR",17858:"KR",3462:"TW",9674:"TW",18182:"TW",4760:"HK",10118:"HK",
+  // 东南亚/南亚
+  7473:"SG",4657:"SG",4773:"SG",4788:"MY",9534:"MY",55836:"IN",24560:"IN",9829:"IN",24309:"IN",
+  7713:"ID",17974:"ID",7552:"VN",18403:"VN",45899:"VN",9931:"TH",23969:"TH",
+  9299:"PH",4775:"PH",
+  // 北美
+  7922:"US",20115:"US",22773:"US",7018:"US",5650:"US",209:"US",7029:"US",6079:"US",30036:"US",19108:"US",
+  812:"CA",577:"CA",852:"CA",6327:"CA",5769:"CA",
+  // 欧洲
+  3320:"DE",3209:"DE",3215:"FR",12322:"FR",5410:"FR",2856:"GB",5089:"GB",5607:"GB",13285:"GB",
+  1136:"NL",9143:"NL",3352:"ES",12430:"ES",3269:"IT",12874:"IT",1267:"IT",
+  2119:"NO",3303:"CH",5432:"BE",8473:"SE",
+  // 大洋洲/拉美/非洲
+  1221:"AU",7474:"AU",7545:"AU",4764:"AU",18881:"BR",28573:"BR",7738:"BR",8151:"MX",17072:"MX",5713:"ZA",
+};
+// 移动网络 ASN（推测）：与住宅分开显示移动IP，权威源判定优先
+const EMBEDDED_MOBILE_ASN_COUNTRY = {
+  9605:"JP",9371:"JP",9644:"KR",21928:"US",20057:"US",22394:"US",
+  25135:"GB",12576:"GB",35228:"GB",29975:"ZA",16637:"ZA",
+};
+const EMBEDDED_MOBILE_KEYWORDS = [
+  "ntt docomo", "docomo", "rakuten mobile", "taiwan mobile", "sk telecom",
+  "t-mobile", "verizon wireless", "at&t mobility", "vodafone mobile", "ee mobile",
+  "smartone", "csl mobile", "globe telecom", "smart communications",
+];
+
+// v0.9.19 ASN 名单自动更新：名单抽到仓库 asn-lists.json，Worker 每日从 GitHub raw 拉取，
+// KV/内存缓存 24 小时；拉取/校验失败回退内嵌名单，检测不中断。更新名单只改 JSON 并推仓库，
+// 已部署 Worker 次日自动生效，不用站长逐个报、不用覆盖代码。ASN_LISTS_URL 可改指自有仓库，
+// ASN_LISTS_DISABLE=1 可关自动更新（只用内嵌）。
+export const ASN_LISTS_URL_DEFAULT = "https://raw.githubusercontent.com/KJGX66F/IPGo/main/asn-lists.json";
+export const ASN_LISTS_TTL_MS = 24 * 60 * 60 * 1000;
+const ASN_LISTS_RETRY_MS = 60 * 60 * 1000; // 拉取失败 1 小时后再试，不每查必拉
+export function embeddedAsnLists() {
+  return {
+    schemaVersion: 1,
+    residential: { ...EMBEDDED_RESIDENTIAL_ASN_COUNTRY },
+    mobile: { ...EMBEDDED_MOBILE_ASN_COUNTRY },
+    datacenter: [...new Set(EMBEDDED_DATACENTER_ASNS)].sort((a, b) => a - b),
+    residentialKeywords: [...EMBEDDED_RESIDENTIAL_KEYWORDS],
+    mobileKeywords: [...EMBEDDED_MOBILE_KEYWORDS],
+    datacenterKeywords: [...EMBEDDED_DATACENTER_KEYWORDS],
+  };
+}
+function cleanAsnCountryMap(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const n = Number(k);
+    if (!Number.isInteger(n) || n <= 0 || n > 4294967295) return null;
+    if (typeof v !== "string" || !/^[A-Z]{2}$/.test(v)) return null;
+    out[n] = v;
+  }
+  return out;
+}
+function cleanKeywords(raw) {
+  if (!Array.isArray(raw) || raw.length > 2000) return null;
+  const out = [];
+  for (const s of raw) {
+    if (typeof s !== "string" || !s.trim() || s.length > 80) return null;
+    const v = s.trim().toLowerCase();
+    if (!out.includes(v)) out.push(v);
+  }
+  return out;
+}
+// 校验远程名单：结构/类型/最小规模不过关整份拒绝（防截断/被改坏的名单把判定打崩），回退内嵌。
+export function normalizeAsnLists(raw) {
+  if (!raw || typeof raw !== "object" || raw.schemaVersion !== 1) return null;
+  const residential = cleanAsnCountryMap(raw.residential);
+  const mobile = cleanAsnCountryMap(raw.mobile);
+  if (!residential || !mobile) return null;
+  if (!Array.isArray(raw.datacenter) || raw.datacenter.length > 100000) return null;
+  const datacenter = [];
+  for (const n of raw.datacenter) {
+    if (!Number.isInteger(n) || n <= 0 || n > 4294967295) return null;
+    if (!datacenter.includes(n)) datacenter.push(n);
+  }
+  const residentialKeywords = cleanKeywords(raw.residentialKeywords);
+  const mobileKeywords = cleanKeywords(raw.mobileKeywords);
+  const datacenterKeywords = cleanKeywords(raw.datacenterKeywords);
+  if (!residentialKeywords || !mobileKeywords || !datacenterKeywords) return null;
+  if (Object.keys(residential).length < 50 || Object.keys(mobile).length < 5 || datacenter.length < 20) return null;
+  if (residentialKeywords.length < 20 || datacenterKeywords.length < 20) return null;
+  return { schemaVersion: 1, updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
+    residential, mobile, datacenter, residentialKeywords, mobileKeywords, datacenterKeywords };
+}
+let activeAsnLists = embeddedAsnLists();
+let asnListsState = { source: "embedded", fetchedAt: 0, nextRetryAt: 0, updatedAt: null };
+function applyAsnLists(lists, source, fetchedAt) {
+  activeAsnLists = lists;
+  asnListsState = { source, fetchedAt: fetchedAt || Date.now(), nextRetryAt: 0, updatedAt: lists.updatedAt || null };
+  return { lists, source, fetchedAt: asnListsState.fetchedAt, updatedAt: asnListsState.updatedAt };
+}
+export function asnListsInfo() {
+  return { source: asnListsState.source, updatedAt: asnListsState.updatedAt,
+    fetchedAt: asnListsState.fetchedAt ? new Date(asnListsState.fetchedAt).toISOString() : null,
+    residential: Object.keys(activeAsnLists.residential).length,
+    mobile: Object.keys(activeAsnLists.mobile).length,
+    datacenter: activeAsnLists.datacenter.length };
+}
+export function resetAsnListsCache() {
+  activeAsnLists = embeddedAsnLists();
+  asnListsState = { source: "embedded", fetchedAt: 0, nextRetryAt: 0, updatedAt: null };
+}
+export async function loadAsnLists(env, fetchFn, now) {
+  const t = now || Date.now();
+  if (env && String(env.ASN_LISTS_DISABLE || "") === "1") {
+    if (asnListsState.source !== "embedded") resetAsnListsCache();
+    return { lists: activeAsnLists, source: "embedded", fetchedAt: 0, updatedAt: null };
+  }
+  if (asnListsState.fetchedAt && t - asnListsState.fetchedAt < ASN_LISTS_TTL_MS) {
+    return { lists: activeAsnLists, source: asnListsState.source, fetchedAt: asnListsState.fetchedAt, updatedAt: asnListsState.updatedAt };
+  }
+  if (t < asnListsState.nextRetryAt) {
+    return { lists: activeAsnLists, source: asnListsState.source, fetchedAt: asnListsState.fetchedAt, updatedAt: asnListsState.updatedAt };
+  }
+  // KV 里有 24 小时内的名单直接用，不重复拉 GitHub
+  if (env && env.CACHE_KV) {
+    try {
+      const raw = await env.CACHE_KV.get("asn-lists:v1");
+      if (raw) {
+        const saved = JSON.parse(raw);
+        const lists = saved && normalizeAsnLists(saved.lists);
+        if (lists && saved.fetchedAt && t - saved.fetchedAt < ASN_LISTS_TTL_MS) {
+          return applyAsnLists(lists, "kv", saved.fetchedAt);
+        }
+      }
+    } catch { /* KV 异常继续拉远程 */ }
+  }
+  const url = env && typeof env.ASN_LISTS_URL === "string" && /^https:\/\//.test(env.ASN_LISTS_URL)
+    ? env.ASN_LISTS_URL : ASN_LISTS_URL_DEFAULT;
+  const remote = normalizeAsnLists(await fetchJson(fetchFn || fetch, url,
+    { headers: { accept: "application/json" } }, 1500).catch(() => null));
+  if (remote) {
+    const applied = applyAsnLists(remote, "github", t);
+    if (env && env.CACHE_KV) {
+      try { await env.CACHE_KV.put("asn-lists:v1", JSON.stringify({ fetchedAt: t, lists: remote }), { expirationTtl: 172800 }); } catch { /* 忽略 */ }
+    }
+    return applied;
+  }
+  // 拉取/校验失败：回退内嵌名单，1 小时后再试
+  activeAsnLists = embeddedAsnLists();
+  asnListsState = { source: "embedded", fetchedAt: 0, nextRetryAt: t + ASN_LISTS_RETRY_MS, updatedAt: null };
+  return { lists: activeAsnLists, source: "embedded", fetchedAt: 0, updatedAt: null };
+}
+
+export function asnCountry(asn) {
+  const n = asnNumber(asn);
+  if (n === null) return null;
+  return activeAsnLists.residential[n] || activeAsnLists.mobile[n] || null;
+}
 
 function asnNumber(asn) {
   if (typeof asn === "number" && Number.isFinite(asn)) return asn;
@@ -244,12 +414,14 @@ function asnNumber(asn) {
 // 因只认机房关键词而显示 IP属性未检测。机房优先，住宅其次。
 export function classifyByOrg(orgText, asn) {
   const t = typeof orgText === "string" ? orgText.toLowerCase() : "";
-  if (t && DATACENTER_KEYWORDS.some((k) => t.includes(k))) return "datacenter-suspected";
+  if (t && activeAsnLists.datacenterKeywords.some((k) => t.includes(k))) return "datacenter-suspected";
   if (t && DATACENTER_WORDS.some((w) => new RegExp("\\b" + w + "\\b").test(t))) return "datacenter-suspected";
   const n = asnNumber(asn) ?? asnNumber(orgText);
-  if (n !== null && DATACENTER_ASNS.has(n)) return "datacenter-suspected";
-  if (n !== null && RESIDENTIAL_ASNS.has(n)) return "residential-suspected";
-  if (t && RESIDENTIAL_KEYWORDS.some((k) => t.includes(k))) return "residential-suspected";
+  if (n !== null && activeAsnLists.datacenter.includes(n)) return "datacenter-suspected";
+  if (n !== null && Object.prototype.hasOwnProperty.call(activeAsnLists.mobile, n)) return "mobile-suspected";
+  if (n !== null && Object.prototype.hasOwnProperty.call(activeAsnLists.residential, n)) return "residential-suspected";
+  if (t && activeAsnLists.mobileKeywords.some((k) => t.includes(k))) return "mobile-suspected";
+  if (t && activeAsnLists.residentialKeywords.some((k) => t.includes(k))) return "residential-suspected";
   return "unknown";
 }
 
@@ -369,7 +541,7 @@ export function inferLocationFromNetname(text) {
   }
   return null;
 }
-export function inferLocationFromOrg(orgText) {
+export function inferLocationFromOrg(orgText, asn) {
   const raw = String(orgText || "");
   if (!raw.trim()) return null;
   const lower = raw.toLowerCase();
@@ -393,8 +565,17 @@ export function inferLocationFromOrg(orgText) {
       source: "运营商/网段名推测" + (hint ? "（" + hint + "）" : ""),
     };
   }
-  // v0.8.5：非国内运营商看网段名国家/城市代码（AKARI-SG-SGP-01 → 新加坡）
-  return inferLocationFromNetname(raw);
+  const byNetname = inferLocationFromNetname(raw);
+  if (byNetname) return byNetname;
+  // v0.9.18 定位源全挂兜底：住宅/移动 ASN 注册国推测归属国（无城市，不编）
+  const cc = asnCountry(asn) || asnCountry(raw);
+  if (cc && NETNAME_COUNTRIES[cc]) {
+    const [country, timezone] = NETNAME_COUNTRIES[cc];
+    return { country, countryCode: cc, region: null, city: null, timezone,
+      asn: null, org: null, isp: null, latitude: null, longitude: null, inferred: true,
+      source: "运营商 ASN 注册国推测（" + cc + "）" };
+  }
+  return null;
 }
 
 // ===== 评分 v0.2：风险百分比 0-100，越低越纯净 =====
@@ -534,7 +715,7 @@ const UPSTREAM_HEADERS = {
 export async function fetchJsonDetailed(fetchFn, url, options, timeoutMs) {
   const started = Date.now();
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 6000) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 3500) : null;
   const headers = { ...UPSTREAM_HEADERS, ...((options && options.headers) || {}) };
   try {
     const res = await fetchFn(url, { ...(options || {}), headers, signal: ctrl ? ctrl.signal : undefined });
@@ -607,7 +788,7 @@ export function countryCodeFromName(name) {
 // 逐家列出结果，国家多数决选定位；一家失败/限流不再整站没定位。
 // 注：ipapi.is 无密钥 30 次/天额度小，超限时该行如实标未检测，多数决靠其余源。
 async function fetchLocIpwhois(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://ipwho.is/" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://ipwho.is/" + encodeURIComponent(ip), null, 2500);
   if (!j || j.success === false || !(j.country_code || j.country)) return null;
   const conn = j.connection || {};
   return {
@@ -620,7 +801,7 @@ async function fetchLocIpwhois(ip, fetchFn) {
   };
 }
 async function fetchLocFreeipapi(ip, fetchFn) {
-  const f = await fetchJson(fetchFn, "https://free.freeipapi.com/api/v1/json/" + encodeURIComponent(ip), null, 4000);
+  const f = await fetchJson(fetchFn, "https://free.freeipapi.com/api/v1/json/" + encodeURIComponent(ip), null, 2500);
   if (!f || !(f.countryCode || f.countryName)) return null;
   return {
     country: f.countryName || null, countryCode: f.countryCode || countryCodeFromName(f.countryName),
@@ -633,7 +814,7 @@ async function fetchLocFreeipapi(ip, fetchFn) {
   };
 }
 async function fetchLocIpapiIs(ip, fetchFn) {
-  const a = await fetchJson(fetchFn, "https://api.ipapi.is/?q=" + encodeURIComponent(ip), null, 4000);
+  const a = await fetchJson(fetchFn, "https://api.ipapi.is/?q=" + encodeURIComponent(ip), null, 2500);
   if (!a || !a.country) return null;
   const asnMatch = String(a.asn || "").match(/^(AS\d+)\s*(.*)$/);
   return {
@@ -650,7 +831,7 @@ async function fetchLocIpapiIs(ip, fetchFn) {
 
 // v0.9 新增定位/风险源（清单改编自 ip-quality-test src/sources.mjs，MIT；代码本站原创）
 async function fetchLocIpquery(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://api.ipquery.io/" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://api.ipquery.io/" + encodeURIComponent(ip), null, 2500);
   if (!j || !j.location) return null;
   const l = j.location, isp = j.isp || {}, r = j.risk || {};
   return {
@@ -663,28 +844,28 @@ async function fetchLocIpquery(ip, fetchFn) {
   };
 }
 async function fetchLocGeojs(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://get.geojs.io/v1/ip/geo/" + encodeURIComponent(ip) + ".json", null, 4000);
+  const j = await fetchJson(fetchFn, "https://get.geojs.io/v1/ip/geo/" + encodeURIComponent(ip) + ".json", null, 2500);
   if (!j || !j.country_code) return null;
   return { country: j.country || null, countryCode: j.country_code, region: j.region || null, city: j.city || null,
     timezone: j.timezone || null, asn: j.asn ? "AS" + j.asn : null, org: j.organization_name || null, isp: null,
     ...(validCoords(j.latitude, j.longitude) || { latitude: null, longitude: null }), source: "GeoJS" };
 }
 async function fetchLocIplocation(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://api.iplocation.net/?ip=" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://api.iplocation.net/?ip=" + encodeURIComponent(ip), null, 2500);
   if (!j || String(j.response_code) !== "200") return null;
   return { country: j.country_name || null, countryCode: j.country_code2 || countryCodeFromName(j.country_name),
     region: null, city: null, timezone: null, asn: null, org: j.isp || null, isp: j.isp || null,
     latitude: null, longitude: null, source: "iplocation.net" };
 }
 async function fetchLocIpsb(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://api.ip.sb/geoip/" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://api.ip.sb/geoip/" + encodeURIComponent(ip), null, 2500);
   if (!j || !j.country_code) return null;
   return { country: j.country || null, countryCode: j.country_code, region: j.region || null, city: j.city || null,
     timezone: j.timezone || null, asn: j.asn ? "AS" + j.asn : null, org: j.asn_organization || j.isp || null, isp: j.isp || null,
     ...(validCoords(j.latitude, j.longitude) || { latitude: null, longitude: null }), source: "IP.SB" };
 }
 async function fetchLocIpguide(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://ip.guide/" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://ip.guide/" + encodeURIComponent(ip), null, 2500);
   if (!j || !j.location) return null;
   const as = (j.network || {}).autonomous_system || {};
   return { country: j.location.country || null, countryCode: countryCodeFromName(j.location.country),
@@ -698,7 +879,7 @@ export async function fetchShodan(ip, fetchFn) {
   if (ipFamily(ip) !== 4) return null;
   try {
     const r = await (fetchFn || fetch)("https://internetdb.shodan.io/" + encodeURIComponent(ip),
-      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(4000) });
+      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(2500) });
     if (r.status === 404) return { tags: [], ports: [], source: "Shodan InternetDB" };
     if (!r.ok) return null;
     const j = await r.json();
@@ -707,19 +888,19 @@ export async function fetchShodan(ip, fetchFn) {
 }
 // RIPEstat：前缀公告/RPKI（公开路由数据）
 export async function fetchRipestat(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://stat.ripe.net/data/prefix-overview/data.json?resource=" + encodeURIComponent(ip), null, 5000);
+  const j = await fetchJson(fetchFn, "https://stat.ripe.net/data/prefix-overview/data.json?resource=" + encodeURIComponent(ip), null, 3000);
   if (!j || !j.data) return null;
   const d = j.data, as = (d.asns || [])[0] || {};
   let rpki = null;
   if (as.asn && d.resource) {
-    const r = await fetchJson(fetchFn, "https://stat.ripe.net/data/rpki-validation/data.json?resource=AS" + as.asn + "&prefix=" + encodeURIComponent(d.resource), null, 5000);
+    const r = await fetchJson(fetchFn, "https://stat.ripe.net/data/rpki-validation/data.json?resource=AS" + as.asn + "&prefix=" + encodeURIComponent(d.resource), null, 3000);
     if (r && r.data && /^(valid|invalid|unknown)$/i.test(r.data.status || "")) rpki = r.data.status.toLowerCase();
   }
   return { prefix: d.resource || null, announced: d.announced === true, asn: as.asn ? "AS" + as.asn : null, holder: as.holder || null, rpki, source: "RIPEstat" };
 }
 // AlienVault OTX：威胁情报脉冲数（只展示不评分，借鉴 ip-quality-test 口径）
 export async function fetchOtx(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://otx.alienvault.com/api/v1/indicators/IPv" + ipFamily(ip) + "/" + encodeURIComponent(ip) + "/general", null, 5000);
+  const j = await fetchJson(fetchFn, "https://otx.alienvault.com/api/v1/indicators/IPv" + ipFamily(ip) + "/" + encodeURIComponent(ip) + "/general", null, 3000);
   if (!j || !j.pulse_info) return null;
   return { pulses: Number(j.pulse_info.count) || 0, source: "AlienVault OTX" };
 }
@@ -729,7 +910,7 @@ export async function fetchOtx(ip, fetchFn) {
 // HackMyIP：免费商用须回链 hackmyip.com；任意 IP 定位为 DB-IP Lite（CC BY 4.0，须署名 DB-IP），
 // privacy 标记是其自有 ASN/名称名单估计（非代理数据库），投票权重只给 1.5。
 async function fetchLocHackmyip(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://hackmyip.com/api/lookup?ip=" + encodeURIComponent(ip), null, 5000);
+  const j = await fetchJson(fetchFn, "https://hackmyip.com/api/lookup?ip=" + encodeURIComponent(ip), null, 2500);
   const d = j && j.data;
   if (!d || !d.location || !d.location.country) return null;
   const l = d.location, n = d.network || {}, pr = d.privacy || {};
@@ -740,13 +921,13 @@ async function fetchLocHackmyip(ip, fetchFn) {
 }
 // DB-IP 免费 API：须署名回链 db-ip.com（页脚已加）；只给国家/省/市。
 async function fetchLocDbip(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://api.db-ip.com/v2/free/" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://api.db-ip.com/v2/free/" + encodeURIComponent(ip), null, 2500);
   if (!j || !j.countryCode) return null;
   return { country: j.countryName || null, countryCode: j.countryCode, region: j.stateProv || null, city: j.city || null,
     timezone: null, asn: null, org: null, isp: null, latitude: null, longitude: null, source: "DB-IP" };
 }
 async function fetchLocReallyfree(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://reallyfreegeoip.org/json/" + encodeURIComponent(ip), null, 4000);
+  const j = await fetchJson(fetchFn, "https://reallyfreegeoip.org/json/" + encodeURIComponent(ip), null, 2500);
   if (!j || !j.country_code) return null;
   return { country: j.country_name || null, countryCode: j.country_code, region: j.region_name || null, city: j.city || null,
     timezone: j.time_zone || null, asn: null, org: null, isp: null,
@@ -755,7 +936,7 @@ async function fetchLocReallyfree(ip, fetchFn) {
 async function fetchLocIp2c(ip, fetchFn) {
   if (ipFamily(ip) !== 4) return null;
   try {
-    const r = await (fetchFn || fetch)("https://ip2c.org/" + encodeURIComponent(ip), { signal: AbortSignal.timeout(4000) });
+    const r = await (fetchFn || fetch)("https://ip2c.org/" + encodeURIComponent(ip), { signal: AbortSignal.timeout(2500) });
     if (!r.ok) return null;
     const t = (await r.text()).trim().split(";");
     if (t[0] !== "1" || !t[1]) return null;
@@ -765,7 +946,7 @@ async function fetchLocIp2c(ip, fetchFn) {
 }
 // BGPView：公开 BGP 前缀/ASN（免费 API）；Team Cymru：DNS TXT 查 ASN 归属（公开服务）
 export async function fetchBgpview(ip, fetchFn) {
-  const j = await fetchJson(fetchFn, "https://api.bgpview.io/ip/" + encodeURIComponent(ip), null, 5000);
+  const j = await fetchJson(fetchFn, "https://api.bgpview.io/ip/" + encodeURIComponent(ip), null, 3000);
   const d = j && j.data;
   if (!d) return null;
   const pref = (d.prefixes || [])[0] || {};
@@ -777,7 +958,7 @@ export async function fetchCymru(ip, fetchFn) {
   if (ipFamily(ip) !== 4) return null;
   const name = ip.split(".").reverse().join(".") + ".origin.asn.cymru.com";
   const j = await fetchJson(fetchFn, "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(name) + "&type=TXT",
-    { headers: { accept: "application/dns-json" } }, 4000);
+    { headers: { accept: "application/dns-json" } }, 2500);
   const ans = j && Array.isArray(j.Answer) ? j.Answer.find((r) => r && r.type === 16) : null;
   if (!ans) return null;
   const parts = String(ans.data).replace(/"/g, "").split("|").map((x) => x.trim());
@@ -800,7 +981,7 @@ export async function fetchOptionalSource(def, ip, key, fetchFn) {
   const enc = encodeURIComponent(ip), k = encodeURIComponent(key);
   try {
     if (def.env === "IPDATA_KEY") {
-      const j = await fetchJson(fetchFn, "https://api.ipdata.co/" + enc + "?api-key=" + k, null, 5000);
+      const j = await fetchJson(fetchFn, "https://api.ipdata.co/" + enc + "?api-key=" + k, null, 3000);
       if (!j || !j.country_code) return null;
       const t = j.threat || {};
       return { source: def.name, country: j.country_name || null, countryCode: j.country_code, region: j.region || null, city: j.city || null,
@@ -809,7 +990,7 @@ export async function fetchOptionalSource(def, ip, key, fetchFn) {
         datacenter: boolOrNull(t.is_datacenter), mobile: null, residential: null, risk: null };
     }
     if (def.env === "IPGEOLOCATION_KEY") {
-      const j = await fetchJson(fetchFn, "https://api.ipgeolocation.io/ipgeo?apiKey=" + k + "&ip=" + enc, null, 5000);
+      const j = await fetchJson(fetchFn, "https://api.ipgeolocation.io/ipgeo?apiKey=" + k + "&ip=" + enc, null, 3000);
       if (!j || !j.country_code2) return null;
       const sec = j.security || {};
       return { source: def.name, country: j.country_name || null, countryCode: j.country_code2, region: j.state_prov || null, city: j.city || null,
@@ -819,7 +1000,7 @@ export async function fetchOptionalSource(def, ip, key, fetchFn) {
         risk: typeof sec.threat_score === "number" ? sec.threat_score : null };
     }
     if (def.env === "ABSTRACT_KEY") {
-      const j = await fetchJson(fetchFn, "https://ipgeolocation.abstractapi.com/v1/?api_key=" + k + "&ip_address=" + enc, null, 5000);
+      const j = await fetchJson(fetchFn, "https://ipgeolocation.abstractapi.com/v1/?api_key=" + k + "&ip_address=" + enc, null, 3000);
       if (!j || !j.country_code) return null;
       const sec = j.security || {}, conn = j.connection || {};
       return { source: def.name, country: j.country || null, countryCode: j.country_code, region: j.region || null, city: j.city || null,
@@ -830,7 +1011,7 @@ export async function fetchOptionalSource(def, ip, key, fetchFn) {
         residential: conn.connection_type ? /residential|cable|dsl/i.test(conn.connection_type) : null, risk: null };
     }
     if (def.env === "IP2LOCATION_KEY") {
-      const j = await fetchJson(fetchFn, "https://api.ip2location.io/?key=" + k + "&ip=" + enc + "&format=json", null, 5000);
+      const j = await fetchJson(fetchFn, "https://api.ip2location.io/?key=" + k + "&ip=" + enc + "&format=json", null, 3000);
       if (!j || !j.country_code || j.country_code === "-") return null;
       return { source: def.name, country: j.country_name || null, countryCode: j.country_code, region: j.region_name || null, city: j.city_name || null,
         asn: j.asn || null, org: j.as || j.isp || null,
@@ -953,7 +1134,7 @@ export async function fetchProxyCheck(ip, key, fetchFn) {
 export async function fetchIpinfo(ip, token, fetchFn) {
   if (!token) return null;
   const j = await fetchJson(fetchFn,
-    "https://ipinfo.io/" + encodeURIComponent(ip) + "/json?token=" + encodeURIComponent(token), null, 5000);
+    "https://ipinfo.io/" + encodeURIComponent(ip) + "/json?token=" + encodeURIComponent(token), null, 3500);
   if (!j || j.error || j.bogon) return null;
   const asnObj = (j.asn && typeof j.asn === "object") ? j.asn : null;
   const privacy = j.privacy || {};
@@ -987,7 +1168,7 @@ export async function fetchIpqs(ip, key, fetchFn) {
   if (!key) return null;
   const j = await fetchJson(fetchFn,
     "https://ipqualityscore.com/api/json/ip/" + encodeURIComponent(key) + "/" + encodeURIComponent(ip) +
-    "?strictness=1&allow_public_access_points=true", null, 5000);
+    "?strictness=1&allow_public_access_points=true", null, 3500);
   if (!j || j.success === false) return null;
   const ct = String(j.connection_type || "");
   return {
@@ -1032,8 +1213,8 @@ export async function fetchRegistration(ip, fetchFn) {
   const opt = { headers: { accept: "application/rdap+json, application/json" } };
   // rdap.org 先行（bootstrap 按网段重定向到所属 RIR），ARIN 兜底；各 4 秒超时，
   // 避免两家串行慢等把整站拖到前端超时（v0.2.1）
-  let j = await fetchJson(fetchFn, "https://rdap.org/ip/" + encodeURIComponent(ip), opt, 4000);
-  if (!j) j = await fetchJson(fetchFn, "https://rdap.arin.net/registry/ip/" + encodeURIComponent(ip), opt, 4000);
+  let j = await fetchJson(fetchFn, "https://rdap.org/ip/" + encodeURIComponent(ip), opt, 2500);
+  if (!j) j = await fetchJson(fetchFn, "https://rdap.arin.net/registry/ip/" + encodeURIComponent(ip), opt, 2500);
   if (!j) return null;
   const rirMatch = String(j.port43 || "").match(/whois\.(\w+)\./);
   const regEvent = (j.events || []).find((e) => e.eventAction === "registration");
@@ -1097,21 +1278,18 @@ export async function checkBlacklists(ip, fetchFn) {
     return results;
   }
   const reversed = ip.split(".").reverse().join(".");
-  const results = [];
-  // 分批并发（每批 3 个），避免一次开太多连接
-  for (let i = 0; i < DNSBL_LISTS.length; i += 3) {
-    const batch = DNSBL_LISTS.slice(i, i + 3);
-    const settled = await Promise.all(batch.map(async (list) => {
-      const name = reversed + "." + list.zone;
-      const j = await fetchJson(
-        fetchFn,
-        "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(name) + "&type=A",
-        { headers: { accept: "application/dns-json" } }
-      );
-      return { name: list.name, status: j ? parseDnsblResponse(j) : "unknown", weight: list.weight };
-    }));
-    results.push(...settled);
-  }
+  // v0.9.23 提速：25 家黑名单全并行（原每批 3 个串行 9 批是最慢一环），
+  // 单家 2.5 秒早放弃标 unknown，不拖整份报告。
+  const results = await Promise.all(DNSBL_LISTS.map(async (list) => {
+    const name = reversed + "." + list.zone;
+    const j = await fetchJson(
+      fetchFn,
+      "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(name) + "&type=A",
+      { headers: { accept: "application/dns-json" } },
+      2500
+    );
+    return { name: list.name, status: j ? parseDnsblResponse(j) : "unknown", weight: list.weight };
+  }));
   // Spamhaus 拒绝公共解析器（DoH）查询，固定标无法检测，绝不显示干净
   results.push({ name: "Spamhaus", status: "unable", weight: 1, note: "公共解析器查询被拒，无法检测" });
   return results;
@@ -1195,6 +1373,7 @@ export function classifyReverseHostname(host) {
   const h = String(host || "").toLowerCase();
   if (!h) return "unknown";
   if (/(^|[.-])(static|host|vps|dedi|dedicated|server|cloud|node|colo|datacenter|dc\d*|vm\d*)([.-]|\d|$)/.test(h)) return "datacenter-suspected";
+  if (/(^|[.-])(mobile|lte|cellular|gprs|umts)([.-]|\d|$)/.test(h)) return "mobile-suspected";
   if (/(^|[.-])(dynamic|dyn|pool|broadband|dsl|ftth|pppoe|cable|residential)([.-]|\d|$)/.test(h)) return "residential-suspected";
   return "unknown";
 }
@@ -1207,7 +1386,7 @@ export async function fetchReverseHostname(ip, fetchFn) {
   }
   const j = await fetchJson(fetchFn,
     "https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(name) + "&type=PTR",
-    { headers: { accept: "application/dns-json" } }, 4000);
+    { headers: { accept: "application/dns-json" } }, 2500);
   const ans = j && Array.isArray(j.Answer) ? j.Answer.find((r) => r && r.type === 12 && typeof r.data === "string") : null;
   return ans ? ans.data.replace(/\.$/, "") : null;
 }
@@ -1285,10 +1464,12 @@ export async function buildReport(ip, deps) {
   // 多信号合并：任一机房信号优先；住宅需无机房信号才成立
   const heuristic = orgHeuristic === "datacenter-suspected" || ptrHeuristic === "datacenter-suspected"
     ? "datacenter-suspected"
-    : (orgHeuristic === "residential-suspected" || ptrHeuristic === "residential-suspected")
-      ? "residential-suspected" : "unknown";
+    : (orgHeuristic === "mobile-suspected" || ptrHeuristic === "mobile-suspected")
+      ? "mobile-suspected"
+      : (orgHeuristic === "residential-suspected" || ptrHeuristic === "residential-suspected")
+        ? "residential-suspected" : "unknown";
   // v0.7.4：定位源全挂时用运营商/网段名推测归属地（如 CHINANET-GD → 中国·广东），标注推测
-  const inferredLocation = !location && !cfUsable ? inferLocationFromOrg(orgText) : null;
+  const inferredLocation = !location && !cfUsable ? inferLocationFromOrg(orgText, asnText) : null;
   const effectiveLocation = location || inferredLocation;
 
   // 网络类型 v0.8 加权投票：权威数据源（proxycheck/IPQS/IPinfo付费字段）权重3，
@@ -1303,14 +1484,14 @@ export async function buildReport(ip, deps) {
     else if (ipinfo.residential === true) pushNet("IPinfo", "residential", 3, ipinfo.asType || "isp");
     else {
       const h = classifyByOrg([ipinfo.asName, ipinfo.asDomain].filter(Boolean).join(" "), ipinfo.asn);
-      pushNet("IPinfo(名称推测)", h === "datacenter-suspected" ? "datacenter" : h === "residential-suspected" ? "residential" : null, 1.5, ipinfo.asName || ipinfo.asDomain || "ASN");
+      pushNet("IPinfo(名称推测)", h === "datacenter-suspected" ? "datacenter" : h === "mobile-suspected" ? "mobile" : h === "residential-suspected" ? "residential" : null, 1.5, ipinfo.asName || ipinfo.asDomain || "ASN");
     }
   }
   if (ipquery) pushNet("IPQuery", ipquery.datacenter ? "datacenter" : ipquery.mobile ? "mobile" : null, 2, ipquery.datacenter ? "datacenter" : "mobile");
   if (hackmyip) pushNet("HackMyIP", hackmyip.datacenter ? "datacenter" : hackmyip.mobile ? "mobile" : null, 1.5, hackmyip.datacenter ? "hosting名单" : "mobile名单");
   for (const o of optionalSources) pushNet(o.source, o.datacenter ? "datacenter" : o.mobile ? "mobile" : o.residential ? "residential" : null, 2.5, o.datacenter ? "datacenter" : o.mobile ? "mobile" : "residential");
-  pushNet("运营商/PTR启发式", heuristic === "datacenter-suspected" ? "datacenter" : heuristic === "residential-suspected" ? "residential" : null, 1,
-    heuristic === "datacenter-suspected" ? "机房特征" : "住宅宽带特征");
+  pushNet("运营商/PTR启发式", heuristic === "datacenter-suspected" ? "datacenter" : heuristic === "mobile-suspected" ? "mobile" : heuristic === "residential-suspected" ? "residential" : null, 1,
+    heuristic === "datacenter-suspected" ? "机房特征" : heuristic === "mobile-suspected" ? "移动网络特征" : "住宅宽带特征");
   const netVote = resolveVotes(netVotes);
   let datacenter = null, datacenterEvidence = null, networkType = "未检测", networkTypeEvidence = null;
   let typeInferred = false;
@@ -1325,8 +1506,11 @@ export async function buildReport(ip, deps) {
     datacenterEvidence = "多源投票（" + netVote.evidence + "）" + (netVote.disagreement ? "，来源有分歧按权重判定" : "");
     networkTypeEvidence = datacenterEvidence;
   } else if (netVote.value === "mobile") {
-    datacenter = false; networkType = "移动网络（数据源判定）";
-    networkTypeEvidence = "多源投票（" + netVote.evidence + "）";
+    datacenter = false;
+    networkType = authoritativeNet ? "移动网络（数据源判定）" : "移动网络（运营商推测）";
+    if (!authoritativeNet) typeInferred = true;
+    networkTypeEvidence = "多源投票（" + netVote.evidence + "）" +
+      (authoritativeNet ? "" : "；运营商/ASN：" + [orgText, asnText].filter(Boolean).join(" · ") + "（推测，非权威判定）");
   } else if (netVote.value === "residential") {
     if (authoritativeNet) {
       datacenter = false; networkType = "住宅宽带（数据源判定）";
@@ -1400,6 +1584,14 @@ export async function buildReport(ip, deps) {
     native = regCc === locCc;
     nativeInferred = !!inferredLocation;
     if (!native) broadcastEvidence = "注册国 " + regCc + " 与定位国 " + locCc + " 不一致（RDAP 注册数据）";
+  }
+  // v0.9.18 原生/广播自动兜底：RDAP 无注册国时用住宅/移动 ASN 注册国对照定位国（推测标注）
+  const asnCc = asnCountry(asnText);
+  if (native === null && asnCc && locCc) {
+    native = asnCc === locCc;
+    nativeInferred = true;
+    broadcastEvidence = native ? null
+      : "运营商 ASN 注册国 " + asnCc + " 与定位国 " + locCc + " 不一致，广播推测（非权威判定）";
   }
   // v0.8.1 定位源分歧（≥3源国家不一致，如 WARP 各源报 CN/US/EG）→ 广播推测
   if (locationDisagreement && native !== false) {
@@ -1613,6 +1805,7 @@ export async function buildReport(ip, deps) {
       ...optionalSources.map((o) => o.source),
       blChecked > 0 ? "公开 DNS 黑名单" : null,
     ].filter(Boolean),
+    asnLists: asnListsInfo(),
     disclaimer: "风险百分比为本站口径，不是封号概率，与其他检测站分数不可直接比较。",
   };
 }
@@ -1778,6 +1971,7 @@ export async function debugUpstream(ip, env, fetchFn) {
     ipinfoConfigured: !!(env && env.IPINFO_TOKEN),
     ipqsConfigured: !!(env && env.IPQS_KEY),
     optionalConfigured: Object.fromEntries(OPTIONAL_SOURCE_DEFS.map((d) => [d.env, !!(env && env[d.env])])),
+    asnLists: asnListsInfo(),
     sources,
     hint: "status 403=多半封机房/Worker 出口，429=限流，error AbortError=超时，ok 但 hasData=false=返回了但无可用字段",
   };
@@ -2319,6 +2513,22 @@ export async function handleRequest(request, env, fetchFn) {
     // ?ip= 兼容旧调用（IP 或域名都行），?q= 为新参数，q 优先；不带参数查访客自己
     const rawQuery = url.searchParams.get("q") ?? url.searchParams.get("ip");
     const wantMe = !rawQuery || rawQuery === "me";
+    // v0.9.23 快+准：phase=fast 只回 Cloudflare 连接数据（位置/运营商秒出），
+    // 不查任何上游、不耗额度；前端先渲染，12 源投票的完整报告随后校正。
+    if (url.searchParams.get("phase") === "fast" && wantMe) {
+      const cf = request.cf || {};
+      const cc = cf.country ? String(cf.country).toUpperCase() : null;
+      return jsonResponse({
+        ok: true, fast: true, version: VERSION, ip: isValidIP(clientIp) ? clientIp : null, ipSource: "server",
+        checkedAt: new Date().toISOString(),
+        location: cc ? {
+          country: cc, countryCode: cc, region: cf.region || null, city: cf.city || null,
+          timezone: cf.timezone || null, source: "Cloudflare 连接数据",
+          ...(validCoords(cf.latitude, cf.longitude) || { latitude: null, longitude: null }),
+        } : null,
+        network: { asn: cf.asn ? "AS" + cf.asn : null, org: cf.asOrganization || null },
+      });
+    }
     let ip = wantMe ? (isValidIP(clientIp) ? clientIp : "127.0.0.1") : null;
     let domainInfo = null;
     if (!wantMe) {
@@ -2360,6 +2570,7 @@ export async function handleRequest(request, env, fetchFn) {
       const k = env && env[def.env];
       if (k && isPublicIP(ip) && await claimSourceSlot(env, def.env.toLowerCase(), def.cap, def.env + "_DAILY_CAP")) optionalKeys[def.env] = k;
     }
+    await loadAsnLists(env, doFetch);
     const report = await buildReport(ip, {
       optionalKeys,
       fetchFn: doFetch,
@@ -2372,7 +2583,10 @@ export async function handleRequest(request, env, fetchFn) {
       visitorIp: clientIp,
     });
     if (report.ok && !report.local) await putCached(env, ip, report);
-    return jsonResponse(domainInfo ? { ...report, ...domainInfo } : report, report.ok ? 200 : 400);
+    // v0.9.24 主出口口径：不带查询参数时 ip 恒为服务器直连 IP（cf-connecting-ip，
+    // 与竞品一致）；浏览器回显 IP 只作分流对照，永不覆盖主卡。手动查询标 query。
+    const ipSource = wantMe ? "server" : "query";
+    return jsonResponse({ ...report, ...(domainInfo || {}), ipSource }, report.ok ? 200 : 400);
   }
 
   if (url.pathname === "/api/debug") {
@@ -3151,6 +3365,123 @@ html[data-theme="dark"] .loc-src-major{background:#123324;color:#5fd68a}
 .band-chip{font-size:11px;padding:2px 9px}
 @media(max-width:560px){.purity-ring{width:72px;height:72px}.exit-score .ring-center .num{font-size:24px}.ring-grade{font-size:10px}}
 
+/* v0.9.11 分数再放大 + 纯净度条进 IP 位置头牌底部（站长框选位置） */
+.purity-ring{width:120px;height:120px;margin:0 0 2px auto}
+.exit-score .ring-center .num{font-size:40px}
+.ring-grade{font-size:14px}
+.loc-purity{position:relative;margin:36px 2px 2px}
+.loc-purity .band-scale{height:10px}
+.loc-purity .scale-bubble{font-size:12px;padding:4px 9px;bottom:22px}
+.loc-purity-labels{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:3px}
+@media(max-width:560px){.purity-ring{width:90px;height:90px}.exit-score .ring-center .num{font-size:30px}.ring-grade{font-size:11px}}
+
+/* v0.9.12 页面减长（站长：页面怎么又那么长了）：默认只留位置/测速/双卡/IPv6，
+   AI/连通/分流/服务状态/小结/工具箱收进折叠，页脚来源收起 */
+.more-details{padding:0;overflow:hidden}
+.more-details>summary{cursor:pointer;list-style:none;padding:12px 16px;font-weight:800;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.more-details>summary::-webkit-details-marker{display:none}
+.more-details>summary::after{content:"▸ 点开";margin-left:auto;color:var(--accent);font-size:13px;font-weight:700}
+.more-details[open]>summary::after{content:"▾ 收起"}
+.more-details>summary small{color:var(--muted);font-weight:500;font-size:12px}
+.more-body{padding:0 12px 12px;display:grid;gap:10px}
+.more-body .card{margin:0;padding:10px 12px}
+.more-body .sec{font-size:14px;margin:0 0 4px}
+.more-body .probe-row{padding:3px 2px;font-size:12.5px;gap:7px}
+.more-body .probe-ico{width:18px;height:18px;border-radius:5px;font-size:10px}
+.more-body .probe-ico img{width:12px;height:12px}
+.more-body .split-row{padding:5px 2px}
+.more-body .greet{font-size:13.5px;line-height:1.7}
+.more-body .tools-grid{gap:8px}
+.more-body .tool-card{padding:9px 10px;gap:3px}
+.more-body .tool-card span{display:none}
+.footer-sources{margin-top:4px}
+.footer-sources summary{cursor:pointer;color:var(--muted);font-size:12px}
+footer{margin-top:14px;line-height:1.6}
+
+/* v0.9.13 工具箱顶置 + 分流两行汇总（站长确认）：工具箱在芯片行下、12 工具一排可见；
+   分流默认只显示国内直连/国外出口两行，逐家回显明细折叠 */
+.tools-top{padding:10px 12px;margin-top:10px}
+.tools-top-head{display:flex;gap:8px;align-items:baseline;margin-bottom:8px}
+.tools-top-head h2{font-size:15px;margin:0}
+.tools-top-head small{color:var(--muted);font-size:12px}
+.tools-top .tools-grid{grid-template-columns:repeat(12,1fr);gap:6px}
+.tools-top .tool-card{padding:8px 2px;gap:4px;align-items:center;text-align:center;border-radius:10px}
+.tools-top .tool-card svg{width:20px;height:20px}
+.tools-top .tool-card b{font-size:11.5px;line-height:1.25;word-break:keep-all}
+.tools-top .tool-card span{display:none}
+@media(max-width:860px){.tools-top .tools-grid{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:480px){.tools-top .tools-grid{grid-template-columns:repeat(4,1fr)}}
+.split-summary{display:grid;gap:6px}
+.split-summary .split-row{padding:7px 10px;border:1px solid var(--border);border-radius:10px;align-items:center}
+.split-kind{font-weight:800;font-size:13px;white-space:nowrap}
+.split-details{margin-top:8px}
+.split-details>summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:700;padding:4px 2px}
+.split-details .echo-row{padding:5px 2px}
+
+/* v0.9.14 顶栏工具箱入口 + 统一容器（站长确认）：工具箱进顶栏空白处点开 12 工具，
+   撤下方工具箱区；修复其多余 </div> 提前关掉 .wrap 导致下方全宽乱版 */
+.topbar-in,.wrap{box-sizing:border-box}
+.wrap>.card,.wrap>.kw-chips,.wrap>.promo-row{max-width:100%;box-sizing:border-box}
+.tools-menu-wrap{position:relative;flex:none}
+.tools-menu-btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}
+.tools-menu-btn:hover,.tools-menu-btn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+.tools-menu{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);width:min(640px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 48px -12px rgba(0,0,0,.28);padding:12px;z-index:80}
+.tools-menu[hidden]{display:none}
+.tools-menu-head{display:flex;gap:8px;align-items:baseline;margin:2px 2px 10px}
+.tools-menu-head b{font-size:15px}
+.tools-menu-head small{color:var(--muted);font-size:12px}
+.tools-menu .tools-grid{grid-template-columns:repeat(4,1fr);gap:8px}
+.tools-menu .tool-card{padding:10px 6px;gap:4px;align-items:center;text-align:center;border-radius:10px}
+.tools-menu .tool-card svg{width:22px;height:22px}
+.tools-menu .tool-card b{font-size:12.5px;line-height:1.3}
+.tools-menu .tool-card span{display:none}
+@media(max-width:640px){.tools-menu{left:auto;right:-70px;transform:none}.tools-menu .tools-grid{grid-template-columns:repeat(3,1fr)}}
+
+/* v0.9.15 纯净度条参考比例（站长：参考人家的，记得比例）：左红右绿 0-100 纯净度刻度，
+   分段 0-30 高风险 / 30-50 中风险 / 50-70 低风险 / 70-80 正常 / 80-90 纯净 / 90-100 极度纯净，
+   宽度严格按 30/20/20/10/10/10；标点圆环落在纯净度值，气泡上方留足空间不挡字，
+   刻度数字与分段标签在条下方两行，当前分段标签高亮 */
+/* v0.9.17 纯净度条压扁（站长确认）：上下空白收紧，气泡贴近条，标签完整不切 */
+.loc-purity{margin:34px 2px 0}
+.scale-wrap{margin:34px 2px 2px}
+.band-scale.purity-scale{height:14px;overflow:visible;position:relative}
+.band-scale.purity-scale>.purity-seg{height:100%;min-width:0}
+.purity-seg:first-child{border-radius:999px 0 0 999px}
+.purity-seg:last-child{border-radius:0 999px 999px 0}
+.scale-marker{top:7px}
+.scale-bubble{bottom:14px;font-size:11.5px;padding:2px 9px;line-height:1.5}
+.loc-purity .scale-bubble{bottom:14px}
+.scale-dot{top:0;transform:translate(-50%,-50%);width:18px;height:18px;background:var(--surface);border:3px solid #333}
+.scale-marker.prov .scale-dot{background:var(--surface)!important;border-style:dashed}
+.purity-scale-nums{position:relative;height:15px;margin-top:3px;font-size:11px;color:var(--muted)}
+.purity-scale-nums span{position:absolute;transform:translateX(-50%);line-height:1.45}
+.purity-scale-nums span:first-child{transform:none}
+.purity-scale-nums span:last-child{transform:translateX(-100%)}
+.purity-scale-labels{display:flex;margin-top:0;font-size:12px;color:var(--muted);line-height:1.35;padding-bottom:2px}
+.purity-scale-labels span{min-width:0;text-align:center;white-space:nowrap}
+.purity-scale-labels span.active{font-weight:800}
+@media(max-width:560px){.purity-scale-labels{font-size:9.5px}.purity-scale-nums{font-size:10px}}
+#greetCard{margin-top:12px}
+
+/* v0.9.21 问候卡深蓝渐变（站长确认）：参考出口卡深蓝渐变底，当前地区地图纹理看得见，
+   白字亮/深两主题都可读；鸡汤句同行跟在问候语后面，不再单独成块 */
+.greet{position:relative;overflow:hidden;isolation:isolate;color:#fff;border-color:transparent;background:linear-gradient(125deg,#10222f 0%,#173a4d 55%,#0e5d8f 100%)}
+.greet-map{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.5;pointer-events:none;z-index:0}
+.greet-shade{position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(90deg,rgba(8,20,30,.72) 0%,rgba(8,20,30,.38) 58%,rgba(8,20,30,.08) 100%)}
+.greet-in{position:relative;z-index:2;color:#fff}
+.greet.has-map .greet-in{padding-bottom:14px}
+.greet .quote{font-weight:700;color:#8fd8ff}
+.greet .sig{color:rgba(255,255,255,.75)}
+.greet-map-attr{position:absolute;right:10px;bottom:6px;z-index:2;font-size:10px;color:rgba(255,255,255,.85);background:rgba(8,20,30,.55);padding:1px 5px;border-radius:4px}
+
+/* v0.9.16 来源/属性徽标放大到红框宽（站长确认）：双卡徽标行约 260px，
+   两枚均分居中，字 17px 粗体；详情面板徽标不跟随放大 */
+.exit-card .attr-badges{width:min(260px,100%);gap:6px;margin-top:6px;flex-wrap:nowrap}
+.exit-card .attr-badge{flex:1 1 0;justify-content:center;font-size:17px;font-weight:800;padding:8px 6px;gap:5px;white-space:nowrap}
+.exit-card .attr-badge small{font-size:11px}
+.exit-card .attr-badge .guess{font-size:10px;padding:1px 6px}
+@media(max-width:560px){.exit-card .attr-badges{width:min(240px,100%)}.exit-card .attr-badge{font-size:15px;padding:7px 4px}}
+
 </style>
 </head>
 <body>
@@ -3159,6 +3490,20 @@ html[data-theme="dark"] .loc-src-major{background:#123324;color:#5fd68a}
 <div class="topbar"><div class="topbar-in">
 <div class="logo">IP</div>
 <span class="site-name">IP 纯净度检测</span><span class="site-ver">${VERSION}</span>
+<div class="tools-menu-wrap"><button class="tools-menu-btn" id="toolsMenuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu">🧰 工具箱 ▾</button><div class="tools-menu" id="toolsMenu" hidden role="menu" aria-label="工具箱"><div class="tools-menu-head"><b>工具箱</b><small>12 个工具 · 能测的真测，测不了的明说</small></div><div class="tools-grid">
+<button class="tool-card" type="button" data-open="ip"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><b>IP 信息查询</b><span>纯净度、归属地、ASN、黑名单</span></button>
+<button class="tool-card" type="button" data-open="dns"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg><b>DNS 泄漏</b><span>需绑自定义域名后启用</span></button>
+<button class="tool-card" type="button" data-open="webrtc"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="3.5"/></svg><b>WebRTC 泄漏</b><span>候选地址是否暴露真实出口</span></button>
+<button class="tool-card" type="button" data-open="unlock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg><b>解锁检测</b><span>流媒体/AI 连通与地区线索</span></button>
+<button class="tool-card" type="button" data-open="chatgpt"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg><b>ChatGPT 检测</b><span>出口地区线索与连通性</span></button>
+<button class="tool-card" type="button" data-open="claude"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg><b>Claude 地区检测</b><span>出口是否落在支持地区</span></button>
+<button class="tool-card" type="button" data-open="speed"><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/><path d="M2 20h20"/></svg><b>网站测速</b><span>首页测速卡（耗流量）</span></button>
+<button class="tool-card" type="button" data-open="whois"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><b>WHOIS</b><span>IP / 域名注册信息（RDAP）</span></button>
+<button class="tool-card" type="button" data-open="ping"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><b>地区延迟</b><span>浏览器到各地区站点延迟</span></button>
+<button class="tool-card" type="button" data-open="fingerprint"><svg viewBox="0 0 24 24"><path d="M7 5a5 5 0 0 1 10 0v6a7 7 0 0 1-2 5M5 10a7 7 0 0 1 14 0v4"/><path d="M12 8v5a5 5 0 0 1-1 3"/></svg><b>浏览器指纹</b><span>本地计算，不上传</span></button>
+<button class="tool-card" type="button" data-open="env"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-5"/><circle cx="12" cy="12" r="9"/></svg><b>环境一致性</b><span>时区/语言与 IP 是否对得上</span></button>
+<button class="tool-card" type="button" data-open="status"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-8M22 19H2"/></svg><b>服务状态</b><span>各家官方状态页聚合</span></button>
+</div></div></div>
 <nav><a href="#result" data-nav="result">检测结果</a><a href="#tool=rules" data-open="rules">评分规则</a><a href="#tool=faq" data-open="faq">常见问题</a><a href="#tool=privacy" data-open="privacy">隐私</a></nav>
 <button class="search-btn" id="topSearchBtn" type="button">🔍 查询 IP<kbd>Ctrl K</kbd></button>
 <button class="theme-btn" id="themeBtn" type="button" aria-pressed="false" title="切换深色模式">🌙 深色</button>
@@ -3194,8 +3539,14 @@ ${promoTopHtml}
 
 
 <section class="card loc-hero" id="locHero" aria-label="IP 位置">
-<div class="loc-hero-row"><span class="loc-hero-label" id="locHeroLabel">📍 IP 位置 · 当前出口</span><span id="locHeroFlag"></span><span class="loc-hero-place" id="locHeroPlace">正在定位…</span><span class="loc-hero-ip" id="locHeroIp"></span><span class="loc-consensus" id="locHeroConsensus">多源定位核对中…</span><span id="locHeroIsp"></span>
-<button class="copy-btn" type="button" data-open="info">多源清单</button></div>
+<div class="loc-hero-row"><span class="loc-hero-label" id="locHeroLabel">📍 IP 位置 · 当前出口</span><span id="locHeroFlag"></span><span class="loc-hero-place" id="locHeroPlace">正在定位…</span><span class="loc-hero-ip" id="locHeroIp"></span><span id="locHeroEye"></span><span class="loc-consensus" id="locHeroConsensus">多源定位核对中…</span><span id="locHeroIsp"></span>
+<button class="copy-btn" type="button" data-open="info">多源清单</button><button class="copy-btn" type="button" id="locRefreshBtn">刷新当前位置</button></div>
+<div class="loc-purity" id="locPurity" aria-label="IP 纯净度条">
+<div class="band-scale purity-scale"><div class="purity-seg" style="flex:30;background:#e5392e"></div><div class="purity-seg" style="flex:20;background:#f57c00"></div><div class="purity-seg" style="flex:20;background:#f2c200"></div><div class="purity-seg" style="flex:10;background:#8bc34a"></div><div class="purity-seg" style="flex:10;background:#43a047"></div><div class="purity-seg" style="flex:10;background:#16803c"></div></div>
+<div class="scale-marker" id="locScaleMarker" hidden><span class="scale-bubble" id="locScaleBubble"></span><span class="scale-dot" id="locScaleDot"></span></div>
+<div class="purity-scale-nums" aria-hidden="true"><span style="left:0">0</span><span style="left:30%">30</span><span style="left:50%">50</span><span style="left:70%">70</span><span style="left:80%">80</span><span style="left:90%">90</span><span style="left:100%">100</span></div>
+<div class="purity-scale-labels" id="locPurityLabels"><span style="flex:30">高风险</span><span style="flex:20">中风险</span><span style="flex:20">低风险</span><span style="flex:10">正常</span><span style="flex:10">纯净</span><span style="flex:10">极度纯净</span></div>
+</div>
 </section>
 
 <section class="card speed-card" id="speedCard" aria-label="网站测速">
@@ -3304,15 +3655,16 @@ ${promoTopHtml}
 <div id="checklist" style="margin-top:12px"></div>
 <div id="scenarios" style="margin-top:12px"></div>
 <div class="scale-wrap">
-<div class="band-scale">
-<div style="background:#1d9e4b"></div><div style="background:#7cc24a"></div><div style="background:#e0a100"></div><div style="background:#e67e22"></div><div style="background:#d63a3a"></div><div style="background:#8e1f1f"></div>
+<div class="band-scale purity-scale"><div class="purity-seg" style="flex:30;background:#e5392e"></div><div class="purity-seg" style="flex:20;background:#f57c00"></div><div class="purity-seg" style="flex:20;background:#f2c200"></div><div class="purity-seg" style="flex:10;background:#8bc34a"></div><div class="purity-seg" style="flex:10;background:#43a047"></div><div class="purity-seg" style="flex:10;background:#16803c"></div></div>
+<div class="scale-marker" id="scaleMarker" hidden><span class="scale-bubble" id="scaleBubble"></span><span class="scale-dot" id="scaleDot"></span></div>
+<div class="purity-scale-nums" aria-hidden="true"><span style="left:0">0</span><span style="left:30%">30</span><span style="left:50%">50</span><span style="left:70%">70</span><span style="left:80%">80</span><span style="left:90%">90</span><span style="left:100%">100</span></div>
+<div class="purity-scale-labels" id="purityLabels"><span style="flex:30">高风险</span><span style="flex:20">中风险</span><span style="flex:20">低风险</span><span style="flex:10">正常</span><span style="flex:10">纯净</span><span style="flex:10">极度纯净</span></div>
 </div>
-<div class="scale-marker" id="scaleMarker" hidden><span class="scale-bubble" id="scaleBubble"></span><span class="scale-pin" id="scalePin"></span><span class="scale-line" id="scaleLine"></span><span class="scale-dot" id="scaleDot"></span></div>
-</div>
-<div class="scale-labels"><span>0 极度纯净</span><span>25</span><span>50</span><span>100 极度风险</span></div>
-<p class="note">风险百分比是本站口径，<strong>不是封号概率</strong>，与 ping0 等其他检测站分数不可直接比较。带 * 表示关键信号未检测、分数暂定。</p>
+<p class="note">纯净度 = 100 − 风险百分比，条上标点落在纯净度值。分数是本站口径，<strong>不是封号概率</strong>，与 ping0 等其他检测站分数不可直接比较。带 * 表示关键信号未检测、分数暂定。</p>
 </section>
 
+<section class="card greet" id="greetCard"><div class="greet-map" id="greetMap" aria-hidden="true"></div><div class="greet-shade" aria-hidden="true"></div><div class="greet-in" id="greetOut">正在生成你的网络小结…</div><div class="greet-map-attr" id="greetMapAttr" hidden>© OpenStreetMap contributors</div></section>
+<details class="card more-details" id="moreDetails"><summary>更多检测 <small>AI 访问 · 网络连通性 · 网站分流 · 服务状态</small></summary><div class="more-body">
 <div class="two-col">
 <section class="card">
 <h2 class="sec">AI 访问概览 <small>浏览器直连延迟，连通不等于解锁</small></h2>
@@ -3327,10 +3679,13 @@ ${promoTopHtml}
 <p style="color:var(--muted);font-size:13px;margin:8px 2px 0">延迟是浏览器发起连接（含 TLS 握手）到收到响应的时间，跨域限制下只能判通断与粗略快慢；未连通也可能是插件拦截或站点拒绝跨域探测，不等于该服务在你网络下一定打不开。</p>
 
 <section class="card">
-<h2 class="sec">网站分流出口 <small>按回显服务看到的出口 IP 分组</small></h2>
-<div id="echoList" style="margin-bottom:10px"><div class="echo-row">正在向回显服务询问浏览器看到的出口…</div></div>
+<h2 class="sec">网站分流出口 <small>国内直连 / 国外出口两行汇总</small></h2>
+<div class="split-summary" id="splitSummary"><div class="split-row">等待回显结果…</div></div>
+<details class="split-details" id="splitDetails"><summary>逐家回显明细（点开）</summary>
+<div id="echoList" style="margin:6px 0 10px"><div class="echo-row">正在向回显服务询问浏览器看到的出口…</div></div>
 <div id="splitList"><div class="split-row">等待回显结果…</div></div>
 <p style="color:var(--muted);font-size:13px;margin:8px 0 0">浏览器读不到每个网站各自的出口（跨域限制），所以这里只统计回显端点，不冒充「多少个站点走哪条出口」。计数是回显端点数，不是站点数。</p>
+</details>
 </section>
 
 <section class="card" id="tool-status">
@@ -3339,25 +3694,10 @@ ${promoTopHtml}
 <button class="big-btn" id="statusBtn" type="button">重新拉取</button>
 </section>
 
-<section class="card greet" id="greetCard"><div id="greetOut">正在生成你的网络小结…</div></section>
+</div></details>
 
 </div>
 
-<div class="dash-head" id="toolsHead"><h2>工具箱</h2><small>能测的真测，测不了的明说</small></div>
-<div class="tools-grid">
-<button class="tool-card" type="button" data-open="ip"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><b>IP 信息查询</b><span>纯净度、归属地、ASN、黑名单</span></button>
-<button class="tool-card" type="button" data-open="dns"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg><b>DNS 泄漏</b><span>需绑自定义域名后启用</span></button>
-<button class="tool-card" type="button" data-open="webrtc"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="3.5"/></svg><b>WebRTC 泄漏</b><span>候选地址是否暴露真实出口</span></button>
-<button class="tool-card" type="button" data-open="unlock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg><b>解锁检测</b><span>流媒体/AI 连通与地区线索</span></button>
-<button class="tool-card" type="button" data-open="chatgpt"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg><b>ChatGPT 检测</b><span>出口地区线索与连通性</span></button>
-<button class="tool-card" type="button" data-open="claude"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg><b>Claude 地区检测</b><span>出口是否落在支持地区</span></button>
-<button class="tool-card" type="button" data-open="speed"><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/><path d="M2 20h20"/></svg><b>网站测速</b><span>首页测速卡（耗流量）</span></button>
-<button class="tool-card" type="button" data-open="whois"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><b>WHOIS</b><span>IP / 域名注册信息（RDAP）</span></button>
-<button class="tool-card" type="button" data-open="ping"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><b>地区延迟</b><span>浏览器到各地区站点延迟</span></button>
-<button class="tool-card" type="button" data-open="fingerprint"><svg viewBox="0 0 24 24"><path d="M7 5a5 5 0 0 1 10 0v6a7 7 0 0 1-2 5M5 10a7 7 0 0 1 14 0v4"/><path d="M12 8v5a5 5 0 0 1-1 3"/></svg><b>浏览器指纹</b><span>本地计算，不上传</span></button>
-<button class="tool-card" type="button" data-open="env"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-5"/><circle cx="12" cy="12" r="9"/></svg><b>环境一致性</b><span>时区/语言与 IP 是否对得上</span></button>
-<button class="tool-card" type="button" data-open="status"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-8M22 19H2"/></svg><b>服务状态</b><span>各家官方状态页聚合</span></button>
-</div>
 
 <section class="card panel" id="tool-unlock" data-panel="unlock" hidden>
 <h2 class="sec">解锁检测 <small>连通与地区线索，不等于解锁、不保证账号可用</small></h2>
@@ -3495,8 +3835,8 @@ ${promoBottomHtml}
 <a href="https://example.org/" target="_blank" rel="noopener">📝 示例博客</a> ·
 <a href="https://example.net/" target="_blank" rel="noopener">🧭 示例导航</a>
 </div>
-数据来源：ipwhois.io / freeipapi.com / ipapi.is / IPQuery / GeoJS / iplocation.net / IP.SB / ip.guide / <a href="https://hackmyip.com" target="_blank" rel="noopener">HackMyIP</a> / <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>（CC BY 4.0）/ reallyfreegeoip / ip2c.org（定位/ASN，12 源并行多数决）· RDAP（注册国/网段）· Shodan InternetDB / RIPEstat / AlienVault OTX / BGPView / Team Cymru（公开扫描/路由/情报）· 公开 DNS 黑名单 25 家（SpamCop、UCEPROTECT、Mailspike、PSBL、s5h、DroneBL、Barracuda、GBUdb、blocklist.de、Anonmails、SORBS、SpamRATS、Hostkarma 等）· proxycheck.io / IPinfo / IPQualityScore / IPdata / IPGeolocation / AbstractAPI / IP2Location / IPure / CleanIP（配置密钥后启用多源交叉投票；IPinfo Lite 数据 CC BY-SA 4.0，署名 <a href="https://ipinfo.io" target="_blank" rel="noopener">IPinfo</a>）· Cloudflare 连接数据 · 地图 © OpenStreetMap contributors<br>
-评分防误判与数据源清单借鉴开源项目 <a href="https://github.com/yt1988/ip-quality-test" target="_blank" rel="noopener">ip-quality-test</a>（MIT，Copyright (c) 2026 yt1988）并翻转口径；非商用源 ip-api/AbuseIPDB/SANS 未采用 · IP 纯净度检测 ${VERSION} · 广告与评分独立
+<details class="footer-sources"><summary>数据来源与署名（点开）</summary>数据来源：ipwhois.io / freeipapi.com / ipapi.is / IPQuery / GeoJS / iplocation.net / IP.SB / ip.guide / <a href="https://hackmyip.com" target="_blank" rel="noopener">HackMyIP</a> / <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>（CC BY 4.0）/ reallyfreegeoip / ip2c.org（定位/ASN，12 源并行多数决）· RDAP（注册国/网段）· Shodan InternetDB / RIPEstat / AlienVault OTX / BGPView / Team Cymru（公开扫描/路由/情报）· 公开 DNS 黑名单 25 家（SpamCop、UCEPROTECT、Mailspike、PSBL、s5h、DroneBL、Barracuda、GBUdb、blocklist.de、Anonmails、SORBS、SpamRATS、Hostkarma 等）· proxycheck.io / IPinfo / IPQualityScore / IPdata / IPGeolocation / AbstractAPI / IP2Location / IPure / CleanIP（配置密钥后启用多源交叉投票；IPinfo Lite 数据 CC BY-SA 4.0，署名 <a href="https://ipinfo.io" target="_blank" rel="noopener">IPinfo</a>）· Cloudflare 连接数据 · 地图 © OpenStreetMap contributors<br>
+评分防误判与数据源清单借鉴开源项目 <a href="https://github.com/yt1988/ip-quality-test" target="_blank" rel="noopener">ip-quality-test</a>（MIT，Copyright (c) 2026 yt1988）并翻转口径；非商用源 ip-api/AbuseIPDB/SANS 未采用 · IP 纯净度检测 ${VERSION} · 广告与评分独立</details>
 </footer>
 </div>
 <script>
@@ -3529,7 +3869,7 @@ function isIpHidden(ip,slot){
   if(ipShownSet[k])return false;
   if(ipHiddenSet[k])return true;
   if(slot==="domestic")return true;
-  if(slot==="foreign")return false;
+  if(slot==="foreign")return !!ipDefaultHiddenSet[ip]; // v0.9.12 主出口本身是国内 IP 时也默认隐藏
   if(slot)return !!domIpKnown&&ip===domIpKnown||!!ipDefaultHiddenSet[ip];
   if(ipDefaultHiddenSet[ip])return true;
   return !!domIpKnown&&ip===domIpKnown;
@@ -3551,6 +3891,20 @@ function maskIp(ip,slot){
 }
 function maskDomIp(ip){return maskIp(ip,"domestic");}
 function maskMaybeDom(ip){return maskIp(ip);}
+// v0.9.12 国内 IP 默认隐藏全站一致：渲染分流/回显/历史/WebRTC 前先登记国内 IP，
+// 否则分流列表先渲染、domIpKnown 后设置，国内 IP 会全显（站长截图）。
+// 与主出口相同的国内回显不登记（全局代理同一出口，外国 IP 照常显示）；
+// 主报告定位为 CN 时主出口本身登记（位置头牌/主卡/复制都打码，眼睛逐项显示）。
+function registerDomesticIps(report,results){
+  try{
+    var loc=(report&&report.location)||{};
+    var cc=loc.countryCode||(/^[A-Za-z]{2}$/.test(loc.country||"")?loc.country.toUpperCase():null);
+    if(report&&report.ip&&cc==="CN")ipDefaultHiddenSet[report.ip]=1;
+    if(results&&typeof ECHO_SOURCES!=="undefined")ECHO_SOURCES.forEach(function(src,i){
+      if(src[3]==="domestic"&&results[i]&&(!report||results[i]!==report.ip))ipDefaultHiddenSet[results[i]]=1;
+    });
+  }catch(e){}
+}
 function maskText(t){
   t=String(t==null?"":t);
   return t.replace(/\\b\\d+\\.\\d+\\.\\d+\\.\\d+\\b/g,function(x){return maskIp(x);})
@@ -3576,6 +3930,7 @@ function refreshMasked(){
   if(window.__echoFinish)window.__echoFinish();
   try{renderHistory(JSON.parse(localStorage.getItem("ipcheck-history")||"[]"));}catch(e){}
   if(window.__renderWebrtc)window.__renderWebrtc();
+  if(window.renderGreeting)renderGreeting();
   syncEyeButtons();
 }
 if(document.addEventListener)document.addEventListener("click",function(ev){
@@ -3692,31 +4047,55 @@ function paintSummary(r,provisional,verdictLabel){
     var el=document.getElementById(id);if(el)el.innerHTML=html;
   });
 }
-function paintScaleMarker(score,provisional){
-  var m=document.getElementById("scaleMarker");if(!m)return;
-  if(score==null){m.hidden=true;return;}
-  var pct=Math.max(0,Math.min(100,score));
-  var color=pct<=15?"#1d9e4b":pct<=25?"#5da832":pct<=40?"#e0a100":pct<=50?"#e67e22":pct<=70?"#d63a3a":"#8e1f1f";
+// v0.9.15 纯净度条（参考比例 30/20/20/10/10/10）：标点落在纯净度值（100-风险），
+// 当前分段标签高亮；头牌与详情共用同一套画法
+function purityBand(purity){
+  if(purity<30)return{index:0,label:"高风险",color:"#e5392e"};
+  if(purity<50)return{index:1,label:"中风险",color:"#f57c00"};
+  if(purity<70)return{index:2,label:"低风险",color:"#c49000",darkText:true};
+  if(purity<80)return{index:3,label:"正常",color:"#6aa832",darkText:true};
+  if(purity<90)return{index:4,label:"纯净",color:"#43a047"};
+  return{index:5,label:"极度纯净",color:"#16803c"};
+}
+function paintPurityBar(markerId,bubbleId,dotId,labelsId,score,provisional){
+  var m=document.getElementById(markerId);if(!m)return;
+  var labels=document.getElementById(labelsId);
+  function clearLabels(){if(labels&&labels.children)for(var i=0;i<labels.children.length;i++){labels.children[i].className="";labels.children[i].style.color="";}}
+  if(score==null){m.hidden=true;clearLabels();return;}
+  var risk=Math.max(0,Math.min(100,score));
+  var purity=100-risk;
+  var band=purityBand(purity);
   var star=provisional?"*":"";
   m.hidden=false;
-  m.className="scale-marker"+(provisional?" prov":"")+(pct<14?" edge-l":pct>86?" edge-r":"");
-  m.style.left=pct+"%";
-  var b=document.getElementById("scaleBubble");
-  b.innerHTML="风险 "+pct+"%"+star+" <small>· 纯净度 "+(100-pct)+star+"</small>";
-  b.style.background=color;b.style.color=provisional?color:"#fff";b.style.borderColor=provisional?color:"#fff";
-  document.getElementById("scalePin").style.borderTopColor=color;
-  document.getElementById("scaleLine").style.background=color;
-  var d=document.getElementById("scaleDot");d.style.background=color;d.style.borderColor=provisional?color:"#fff";
-  m.setAttribute("aria-label","风险百分比 "+pct+"%"+star+"，纯净度 "+(100-pct)+star+(provisional?"，暂定":""));
+  m.className="scale-marker"+(provisional?" prov":"")+(purity<14?" edge-l":purity>86?" edge-r":"");
+  m.style.left=purity+"%";
+  var b=document.getElementById(bubbleId);
+  b.innerHTML="纯净度 "+purity+star+" <small>· 风险 "+risk+"%"+star+"</small>";
+  b.style.background=band.color;b.style.color=provisional?band.color:(band.darkText?"#1a1a1a":"#fff");b.style.borderColor=provisional?band.color:"#fff";
+  var d=document.getElementById(dotId);d.style.background="var(--surface)";d.style.borderColor=band.color;
+  clearLabels();
+  if(labels&&labels.children&&labels.children[band.index]){labels.children[band.index].className="active";labels.children[band.index].style.color=band.color;}
+  m.setAttribute("aria-label","纯净度 "+purity+star+"（"+band.label+"），风险百分比 "+risk+"%"+star+(provisional?"，暂定":""));
   if(m.classList){m.classList.remove("pop");void m.offsetWidth;m.classList.add("pop");}
 }
+function paintScaleMarker(score,provisional){paintPurityBar("scaleMarker","scaleBubble","scaleDot","purityLabels",score,provisional);}
+// v0.9.11 纯净度条同步主报告到 IP 位置头牌底部
+function paintLocPurityBar(score,provisional){paintPurityBar("locScaleMarker","locScaleBubble","locScaleDot","locPurityLabels",score,provisional);}
+// v0.9.25 中文位置：国家名 Intl.DisplayNames(zh-CN) 按 countryCode 转，省/市常用词典，未收录保留英文原文不编
+var ZH_PLACE={"tuscany":"托斯卡纳","florence":"佛罗伦萨","milan":"米兰","lombardy":"伦巴第","lombardia":"伦巴第","rome":"罗马","naples":"那不勒斯","turin":"都灵","venice":"威尼斯","bologna":"博洛尼亚","genoa":"热那亚","palermo":"巴勒莫","north holland":"北荷兰省","south holland":"南荷兰省","noord-holland":"北荷兰省","zuid-holland":"南荷兰省","amsterdam":"阿姆斯特丹","rotterdam":"鹿特丹","the hague":"海牙","utrecht":"乌得勒支","eindhoven":"埃因霍温","kowloon":"九龙","hong kong":"香港","new territories":"新界","guangdong":"广东","guangzhou":"广州","jieyang":"揭阳","shenzhen":"深圳","shanghai":"上海","beijing":"北京","zhejiang":"浙江","hangzhou":"杭州","jiangsu":"江苏","nanjing":"南京","sichuan":"四川","chengdu":"成都","hubei":"湖北","wuhan":"武汉","fujian":"福建","xiamen":"厦门","shandong":"山东","qingdao":"青岛","henan":"河南","zhengzhou":"郑州","hunan":"湖南","changsha":"长沙","anhui":"安徽","hefei":"合肥","liaoning":"辽宁","dalian":"大连","shaanxi":"陕西","xi'an":"西安","chongqing":"重庆","tianjin":"天津","taipei":"台北","taichung":"台中","kaohsiung":"高雄","tokyo":"东京","osaka":"大阪","kyoto":"京都","nagoya":"名古屋","fukuoka":"福冈","sapporo":"札幌","yokohama":"横滨","kobe":"神户","seoul":"首尔","busan":"釜山","incheon":"仁川","singapore":"新加坡","bangkok":"曼谷","kuala lumpur":"吉隆坡","jakarta":"雅加达","manila":"马尼拉","hanoi":"河内","ho chi minh city":"胡志明市","california":"加利福尼亚州","los angeles":"洛杉矶","san francisco":"旧金山","san jose":"圣何塞","new york":"纽约","texas":"得克萨斯州","dallas":"达拉斯","houston":"休斯敦","austin":"奥斯汀","washington":"华盛顿","seattle":"西雅图","oregon":"俄勒冈州","portland":"波特兰","illinois":"伊利诺伊州","chicago":"芝加哥","virginia":"弗吉尼亚州","ashburn":"阿什本","florida":"佛罗里达州","miami":"迈阿密","georgia":"佐治亚州","atlanta":"亚特兰大","arizona":"亚利桑那州","phoenix":"凤凰城","nevada":"内华达州","las vegas":"拉斯维加斯","colorado":"科罗拉多州","denver":"丹佛","ohio":"俄亥俄州","pennsylvania":"宾夕法尼亚州","massachusetts":"马萨诸塞州","boston":"波士顿","new jersey":"新泽西州","north carolina":"北卡罗来纳州","south carolina":"南卡罗来纳州","michigan":"密歇根州","detroit":"底特律","minnesota":"明尼苏达州","utah":"犹他州","salt lake city":"盐湖城","london":"伦敦","england":"英格兰","scotland":"苏格兰","wales":"威尔士","manchester":"曼彻斯特","paris":"巴黎","frankfurt":"法兰克福","berlin":"柏林","munich":"慕尼黑","hamburg":"汉堡","madrid":"马德里","barcelona":"巴塞罗那","zurich":"苏黎世","vienna":"维也纳","warsaw":"华沙","prague":"布拉格","budapest":"布达佩斯","stockholm":"斯德哥尔摩","oslo":"奥斯陆","copenhagen":"哥本哈根","helsinki":"赫尔辛基","dublin":"都柏林","brussels":"布鲁塞尔","lisbon":"里斯本","athens":"雅典","istanbul":"伊斯坦布尔","moscow":"莫斯科","kyiv":"基辅","toronto":"多伦多","vancouver":"温哥华","montreal":"蒙特利尔","ontario":"安大略省","quebec":"魁北克省","british columbia":"不列颠哥伦比亚省","sydney":"悉尼","melbourne":"墨尔本","brisbane":"布里斯班","perth":"珀斯","auckland":"奥克兰","mumbai":"孟买","delhi":"德里","new delhi":"新德里","bangalore":"班加罗尔","bengaluru":"班加罗尔","hyderabad":"海得拉巴","chennai":"金奈","dubai":"迪拜","tel aviv":"特拉维夫","sao paulo":"圣保罗","mexico city":"墨西哥城","buenos aires":"布宜诺斯艾利斯","santiago":"圣地亚哥","johannesburg":"约翰内斯堡","cairo":"开罗"};
+var ZH_COUNTRY_ALIAS={"hong kong":"HK","macau":"MO","macao":"MO","taiwan":"TW","china":"CN","japan":"JP","south korea":"KR","korea":"KR","singapore":"SG","united states":"US","united states of america":"US","united kingdom":"GB","germany":"DE","france":"FR","netherlands":"NL","the netherlands":"NL","italy":"IT","spain":"ES","canada":"CA","australia":"AU","india":"IN","russia":"RU","vietnam":"VN","thailand":"TH","malaysia":"MY","indonesia":"ID","philippines":"PH","brazil":"BR","mexico":"MX","turkey":"TR","poland":"PL","sweden":"SE","norway":"NO","denmark":"DK","finland":"FI","ireland":"IE","belgium":"BE","switzerland":"CH","austria":"AT","portugal":"PT","greece":"GR","czechia":"CZ","czech republic":"CZ","hungary":"HU","romania":"RO","bulgaria":"BG","ukraine":"UA","new zealand":"NZ","south africa":"ZA","egypt":"EG","israel":"IL","united arab emirates":"AE","saudi arabia":"SA","argentina":"AR","chile":"CL","colombia":"CO","peru":"PE"};
+function zhName(s){if(!s)return "";var k=String(s).trim().toLowerCase();return ZH_PLACE[k]||s;}
+function zhCountry(loc){loc=loc||{};var cc=loc.countryCode||(/^[A-Za-z]{2}$/.test(loc.country||"")?loc.country.toUpperCase():ZH_COUNTRY_ALIAS[String(loc.country||"").trim().toLowerCase()]||null);if(cc){var shortZh={HK:"香港",MO:"澳门",TW:"台湾"}[String(cc).toUpperCase()];if(shortZh)return shortZh;try{var n=new Intl.DisplayNames(["zh-CN"],{type:"region"}).of(String(cc).toUpperCase());if(n&&n!==cc)return n;}catch(e){}}return zhName(loc.country);}
+function zhPlace(loc,sep){loc=loc||{};var parts=[zhCountry(loc),zhName(loc.region),zhName(loc.city)].filter(Boolean);var out=[];parts.forEach(function(p){if(out.indexOf(p)<0)out.push(p);});return out.join(sep||" · ");}
+function zhCity(loc){loc=loc||{};return zhName(loc.city||loc.region)||zhCountry(loc);}
 // v0.9.3 层级第一位：IP 位置大字 + 多源一致计数（真实 locationSources 统计，不编）
 function renderLocHero(r,loc,cc,flagImgHtml){
-  var place=[loc.country,loc.region,loc.city].filter(Boolean).join(" · ");
+  var place=zhPlace(loc);
   document.getElementById("locHeroLabel").textContent="📍 IP 位置 · "+(r.domain?"查询的域名":lastQueryIp?"查询的 IP":"当前出口");
   document.getElementById("locHeroPlace").textContent=place||"归属地未检测";
   document.getElementById("locHeroFlag").innerHTML=flagImgHtml(28);
   document.getElementById("locHeroIp").textContent=r.ip?maskIp(r.ip,"foreign"):"";
+  var lhe=document.getElementById("locHeroEye");if(lhe)lhe.innerHTML=r.ip?eyeBtnHtml(r.ip,"foreign"):"";
   var net=r.network||{};
   document.getElementById("locHeroIsp").textContent=[net.org,net.asn].filter(Boolean).join(" · ");
   var ls=(r.locationSources||[]).filter(function(e){return !e.registration&&e.countryCode;});
@@ -3731,15 +4110,15 @@ function renderLocHero(r,loc,cc,flagImgHtml){
   }
 }
 function render(r,light){
-  lastReport=r;
+  lastReport=r;registerDomesticIps(r,null);
   if(!lastQueryIp&&r.ip&&r.ip.indexOf(":")<0)window.__v4Report=r; // v0.8.4 自动检测的 IPv4 出口，IPv6 提升主卡后作次要行
   resultEl.hidden=false;
   var loc=r.location||{},net=r.network||{},flags=r.flags||{},reg=r.registration||{};
   // 前端兜底（v0.3.2）：旧缓存报告可能没有 provisional 字段；代理未查且低分时绝不显示「极度纯净」
   var provisional=!!r.provisional||(flags.proxy==null&&r.score!=null&&r.score<=25);
   var verdictLabel=provisional&&r.score!=null&&r.score<=25?"暂定 · 数据不完整":(r.verdictLabel||r.band||"未检测");
-  document.getElementById("exitLabel").textContent=r.domain?"查询的域名":lastQueryIp?"查询的 IP":"从国外测试 · 代理出口";
-  document.getElementById("overviewCap").textContent=r.domain?r.domain+" → "+maskIp(r.ip):lastQueryIp?"查询对象与风险评分（出口对照为浏览器回显）":"当前出口与风险评分";
+  document.getElementById("exitLabel").textContent=r.domain?"查询的域名":lastQueryIp?"查询的 IP":(r.ip&&r.ip.indexOf(":")>=0?"主出口 · IPv6 服务器直连（优先显示）":"主出口 · 服务器直连");
+  document.getElementById("overviewCap").textContent=r.domain?r.domain+" → "+maskIp(r.ip):lastQueryIp?"查询对象与风险评分（出口对照为浏览器回显）":"当前出口与风险评分（服务器直连 IP，回显仅作分流对照）";
   var dl=document.getElementById("domainLine");
   if(r.domain){
     dl.hidden=false;
@@ -3769,6 +4148,7 @@ function render(r,light){
   paintAttrBadges(document.getElementById("exitAttrNative"),document.getElementById("exitAttrType"),r);
   paintAttrBadges(document.getElementById("infoAttrNative"),document.getElementById("infoAttrType"),r,false);
   paintScaleMarker(r.score,provisional);
+  paintLocPurityBar(r.score,provisional);
   paintSummary(r,provisional,verdictLabel);
   var flagEmoji=function(cc){if(!cc||cc.length!==2)return "";cc=cc.toUpperCase();return String.fromCodePoint(0x1F1E6+cc.charCodeAt(0)-65,0x1F1E6+cc.charCodeAt(1)-65);};
   // 国家代码兜底（v0.3.2）：旧报告 location 可能只有 country="HK" 或英文国名、没有 countryCode
@@ -3778,7 +4158,7 @@ function render(r,light){
   var flagImgHtml=function(w){return cc?'<img src="https://flagcdn.com/w80/'+esc(cc.toLowerCase())+'.png" alt="'+esc(cc)+'" style="width:'+w+'px;height:auto;border-radius:4px;vertical-align:middle;box-shadow:0 1px 4px rgba(0,0,0,.25)" onerror=this.remove()>':"";};
   document.getElementById("ipBig").textContent=r.ip?maskIp(r.ip,"foreign"):"-";
   document.getElementById("flagImg").innerHTML=flagImgHtml(40);
-  var place=[loc.country,loc.region,loc.city].filter(Boolean).join(" · ");
+  var place=zhPlace(loc);
   document.getElementById("exitLoc").textContent=place?(flag?flag+" ":"")+place:"归属地未检测";
   renderLocHero(r,loc,cc,flagImgHtml);
   document.getElementById("exitIsp").textContent=[net.org,net.asn].filter(Boolean).join(" · ")||"运营商未检测";
@@ -3800,7 +4180,7 @@ function render(r,light){
   chips.push(blHits?chip("黑名单命中 "+blHits+" 家","bad"):chip("黑名单未命中","good"));
   document.getElementById("chips").innerHTML=chips.join("");
   var cells=[
-    ["归属地",[loc.country,loc.region,loc.city].filter(Boolean).join(" / ")||"未检测",flagImgHtml(22)],
+    ["归属地",zhPlace(loc," / ")||"未检测",flagImgHtml(22)],
     ["ASN / 运营商",[net.asn,net.org].filter(Boolean).join(" · ")||"未检测"],
     ["网络类型",net.type||"未检测"],
     ["注册国 / 网段",[reg.regCountry,reg.netName].filter(Boolean).join(" · ")||"未检测"],
@@ -3815,7 +4195,7 @@ function render(r,light){
   var ls=r.locationSources||[];
   document.getElementById("locSources").innerHTML=ls.length?'<div style="font-weight:700;margin-bottom:4px">位置（多源）'+(r.locationDisagreement?' <span style="color:#e67e22;font-size:12px">源间分歧，多数决，判广播推测</span>':"")+"</div>"+ls.map(function(e){
     var ecc=e.countryCode&&/^[A-Za-z]{2}$/.test(e.countryCode)?e.countryCode.toUpperCase():null;
-    var place=[e.country,e.region,e.city].filter(Boolean).join(" / ");
+    var place=zhPlace(e," / ");
     return '<div class="loc-src-row"><span class="loc-src-name">'+esc(e.source)+"</span>"+
       (ecc?'<img src="https://flagcdn.com/w80/'+esc(ecc.toLowerCase())+'.png" alt="'+esc(ecc)+'" style="width:20px;height:auto;border-radius:3px" onerror=this.remove()>':"")+
       "<span>"+esc(place||"未检测")+"</span>"+(e.majority&&!e.registration?'<span class="loc-src-major">多数决</span>':"")+"</div>";
@@ -3897,7 +4277,7 @@ function rtcLocText(c){
   if(r===undefined)return "查询中…";
   if(!r)return "未检测";
   var loc=r.location||{};
-  var place=[loc.country,loc.city||loc.region].filter(Boolean).join(" · ");
+  var place=zhPlace({country:loc.country,countryCode:loc.countryCode,city:loc.city||loc.region});
   return rtcFlag(loc.countryCode)+esc(place||"未检测");
 }
 function rtcFetchLoc(c){
@@ -4184,7 +4564,7 @@ function renderDomCard(report,results,force){
     bandEl.className="band-chip "+bandClass(r.score,prov);
     var cc=loc.countryCode||(/^[A-Za-z]{2}$/.test(loc.country||"")?loc.country.toUpperCase():null);
     flagEl.innerHTML=cc?'<img src="https://flagcdn.com/w80/'+esc(cc.toLowerCase())+'.png" alt="'+esc(cc)+'" style="width:40px;height:auto;border-radius:4px;vertical-align:middle;box-shadow:0 1px 4px rgba(0,0,0,.25)" onerror=this.remove()>':"";
-    locEl.textContent=[loc.country,loc.region,loc.city].filter(Boolean).join(" · ")||"归属地未检测";
+    locEl.textContent=zhPlace(loc)||"归属地未检测";
     ispEl.textContent=[net.org,net.asn].filter(Boolean).join(" · ")||"运营商未检测";
     paintAttrBadges(document.getElementById("domAttrNative"),document.getElementById("domAttrType"),r);
   }
@@ -4238,25 +4618,25 @@ function renderV6Card(report,results,force){
     var v4cc=ccOf(v4loc),mainCc=ccOf(mainReport&&mainReport.location);
     out.innerHTML='<div class="echo-row"><span>'+(v4cc?'<img src="https://flagcdn.com/w80/'+esc(v4cc.toLowerCase())+'.png" alt="'+esc(v4cc)+'" style="width:32px;height:auto;border-radius:3px;vertical-align:middle" onerror=this.remove()>':"")+'</span>'+
       '<span class="echo-ip">'+esc(maskIp(v4r.ip,"v4"))+'</span>'+eyeBtnHtml(v4r.ip,"v4")+
-      '<span>'+esc([v4loc.country,v4loc.region,v4loc.city].filter(Boolean).join(" · ")||"归属地未检测")+'</span>'+
+      '<span>'+esc(zhPlace(v4loc)||"归属地未检测")+'</span>'+
       '<span class="echo-src">'+esc([v4net.org,v4net.asn].filter(Boolean).join(" · "))+'</span>'+
       '<b>纯净度 '+esc(v4r.purityDisplay!=null?v4r.purityDisplay:"--")+'</b>'+
       '<button class="copy-btn" type="button" data-echo-query="'+esc(v4r.ip)+'">查这个</button></div>';
     var qb=out.querySelector?out.querySelector("[data-echo-query]"):null;
     if(qb)qb.addEventListener("click",function(){document.getElementById("ipInput").value=v4r.ip;query(v4r.ip);});
     if(warn){
-      if(v4cc&&mainCc&&v4cc!==mainCc){warn.style.display="block";warn.textContent="⚠ 双栈出口不一致：IPv4 出口在 "+v4cc+"，IPv6 出口在 "+mainCc+"。主卡按 IPv6 显示（与 ping0 一致），网站按 IPv4 访问时会看到另一个出口，风控/地区判定可能不同。";}
+      if(v4cc&&mainCc&&v4cc!==mainCc){warn.style.display="block";warn.textContent="⚠ 双栈出口不一致：IPv4 出口在 "+v4cc+"，IPv6 出口在 "+mainCc+"。主卡按服务器直连 IPv6 显示（与竞品一致），IPv4 回显走了另一条出口，网站按 IPv4 访问时会看到另一个出口，风控/地区判定可能不同。";}
       else warn.style.display="none";
     }
     syncEyeButtons();
   }
-  // v0.9.9 自动检测主卡已是 IPv6（查询前先等 IPv6 回显、直查 IPv6）：
-  // 不再二次查询/切换主卡，只把 IPv4 出口补到次要行，杜绝先香港后新加坡。
+  // v0.9.24 主卡 IPv6 只来自服务器直连连接（cf-connecting-ip 为 IPv6 时优先显示）；
+  // IPv4 回显只补次要行作分流对照，永不覆盖主卡。
   if(!lastQueryIp&&report&&report.ip&&report.ip.indexOf(":")>=0){
     v6IpFound=report.ip;v6Report=report;
-    document.getElementById("exitLabel").textContent="主出口 · IPv6（优先显示）";
-    document.getElementById("overviewCap").textContent="当前出口与风险评分（IPv6 主出口，IPv4 见下方次要行）";
-    if(v6Src){var es0=document.getElementById("exitSrc");if(es0)es0.textContent="IPv6 回显来源："+v6Src;}
+    document.getElementById("exitLabel").textContent="主出口 · IPv6 服务器直连（优先显示）";
+    document.getElementById("overviewCap").textContent="当前出口与风险评分（IPv6 服务器直连主出口，IPv4 回显见下方次要行）";
+    {var es0=document.getElementById("exitSrc");if(es0)es0.textContent="服务器直连 IP（Cloudflare 连接数据）";}
     var vt0=document.getElementById("v6Title");
     if(vt0)vt0.innerHTML='IPv4 出口 <small>次要行：双栈时 IPv4 与 IPv6 可能走不同出口</small>';
     var v4Ip=null;
@@ -4283,20 +4663,10 @@ function renderV6Card(report,results,force){
     v6Report=r;
     var loc=r.location||{},net=r.network||{};
     var cc=ccOf(loc);
-    // 兼容旧路径：主卡是 IPv4 且本次自动检测未先确认 IPv6 时不许事后抢主卡换位，
-    // IPv6 只进次要行；手动查询同样不抢主卡。
-    var v4r=window.__v4Report||(report&&report.ip&&report.ip.indexOf(":")<0?report:null);
-    if(!lastQueryIp&&v4r&&v4r.ip!==v6Ip&&window.__autoV6ProbeFound){
-      render(r,true);
-      document.getElementById("exitLabel").textContent="主出口 · IPv6（优先显示）";
-      document.getElementById("overviewCap").textContent="当前出口与风险评分（IPv6 主出口，IPv4 见下方次要行）";
-      var es=document.getElementById("exitSrc");if(es)es.textContent="IPv6 回显来源："+v6Src;
-      paintV4Secondary(v4r,r);
-      return;
-    }
+    // v0.9.24 回显 IPv6 只进次要行作分流对照，永不抢主卡（主卡恒为服务器直连 IP）。
     out.innerHTML='<div class="echo-row"><span>'+(cc?'<img src="https://flagcdn.com/w80/'+esc(cc.toLowerCase())+'.png" alt="'+esc(cc)+'" style="width:32px;height:auto;border-radius:3px;vertical-align:middle" onerror=this.remove()>':"")+'</span>'+
       '<span class="echo-ip">'+esc(maskIp(v6Ip,"v6"))+'</span>'+eyeBtnHtml(v6Ip,"v6")+
-      '<span>'+esc([loc.country,loc.region,loc.city].filter(Boolean).join(" · ")||"归属地未检测")+'</span>'+
+      '<span>'+esc(zhPlace(loc)||"归属地未检测")+'</span>'+
       '<span class="echo-src">'+esc([net.org,net.asn].filter(Boolean).join(" · "))+'</span>'+
       '<b>纯净度 '+esc(r.purityDisplay!=null?r.purityDisplay:"--")+'</b><span class="echo-src">回显来源：'+esc(v6Src)+'</span>'+
       '<button class="copy-btn" type="button" data-echo-query="'+esc(v6Ip)+'">查这个</button></div>';
@@ -4320,10 +4690,12 @@ var prevForeignIp=null;
 function runEcho(report,force){
   var listEl=document.getElementById("echoList");
   var splitEl=document.getElementById("splitList");
+  var splitSummaryEl=document.getElementById("splitSummary");
   listEl.innerHTML='<div class="echo-row">正在向回显服务询问浏览器看到的出口…</div>';
   var results=ECHO_SOURCES.map(function(){return null;});
   var done=0;
   function finish(){
+    registerDomesticIps(report,results); // v0.9.12 先登记国内 IP 再渲染回显/分流，默认打码
     var rows=ECHO_SOURCES.map(function(s,i){
       var ip=results[i];
       if(!ip)return '<div class="echo-row"><span class="echo-src">'+esc(s[0])+'</span><span>未能读取（分流直连 / 插件拦截 / 服务不支持跨域，无法区分）</span></div>';
@@ -4348,9 +4720,28 @@ function runEcho(report,force){
     });
     var ips=Object.keys(groups);
     if(!ips.length){
+      if(splitSummaryEl)splitSummaryEl.innerHTML='<div class="split-row">回显服务全部未能读取，出口分组未检测（不编造分流情况）。</div>';
       splitEl.innerHTML='<div class="split-row">回显服务全部未能读取，出口分组未检测（不编造分流情况）。</div>';
-      renderDomCard(report,results,force);renderV6Card(report,results,force);if(window.renderGreeting)renderGreeting();if(window.__renderWebrtc)window.__renderWebrtc();syncEyeButtons();
+      renderDomCard(report,results,force);renderV6Card(report,results,force);if(window.renderGreeting)renderGreeting();if(window.__renderWebrtc)window.__renderWebrtc();try{renderHistory(JSON.parse(localStorage.getItem("ipcheck-history")||"[]"));}catch(e){}syncEyeButtons();
       return;
+    }
+    // v0.9.13 分流两行汇总：国内直连（默认打码）一行、国外出口一行，逐家明细在折叠里
+    if(splitSummaryEl){
+      var domIps=[],domCount=0,forIps=[],forCount=0;
+      ECHO_SOURCES.forEach(function(src,i){
+        var ip2=results[i];if(!ip2)return;
+        if(src[3]==="domestic"&&ipDefaultHiddenSet[ip2]){domCount++;if(domIps.indexOf(ip2)<0)domIps.push(ip2);}
+        if(src[3]==="foreign"||src[3]==="v6"){forCount++;if(forIps.indexOf(ip2)<0)forIps.push(ip2);}
+      });
+      if(!forIps.length&&report&&report.ip&&ips.indexOf(report.ip)>=0){forIps=[report.ip];forCount=groups[report.ip].length;}
+      function summaryRow(kind,list,count,emptyText){
+        if(!list.length)return '<div class="split-row"><span class="split-kind">'+kind+'</span><div class="split-meta">'+emptyText+'</div></div>';
+        var ipHtml=list.map(function(ip2){var gi2=ips.indexOf(ip2);return '<span class="split-ip">'+esc(maskIp(ip2,"split"+gi2))+' '+eyeBtnHtml(ip2,"split"+gi2)+'</span>';}).join(" · ");
+        return '<div class="split-row"><span class="split-kind">'+kind+'</span><div>'+ipHtml+'</div><div class="split-count"><b>'+count+'</b><span>个回显端点</span></div></div>';
+      }
+      splitSummaryEl.innerHTML=
+        summaryRow("国内直连",domIps,domCount,"未读到国内直连出口（可能全局代理或回显被拦截）")+
+        summaryRow("国外出口",forIps,forCount,"未读到国外出口（回显被拦截，无法区分）");
     }
     splitEl.innerHTML=ips.map(function(ip,gi){
       var same=report&&ip===report.ip;
@@ -4365,7 +4756,7 @@ function runEcho(report,force){
       splitEl.innerHTML+='<div class="split-row"><div class="split-meta">国外回显 IP 与上次相同：可能分流规则把本站域名走了旧节点，或节点未切换生效。检查客户端分流规则（本站域名应走代理）后再点重新检测。</div></div>';
     }
     if(foreignIp)prevForeignIp=foreignIp;
-    renderDomCard(report,results,force);renderV6Card(report,results,force);if(window.renderGreeting)renderGreeting();if(window.__renderWebrtc)window.__renderWebrtc();syncEyeButtons();
+    renderDomCard(report,results,force);renderV6Card(report,results,force);if(window.renderGreeting)renderGreeting();if(window.__renderWebrtc)window.__renderWebrtc();try{renderHistory(JSON.parse(localStorage.getItem("ipcheck-history")||"[]"));}catch(e){}syncEyeButtons();
   }
   window.__echoFinish=finish;window.__echoResults=results;
   ECHO_SOURCES.forEach(function(s,i){
@@ -4808,6 +5199,7 @@ function resetMainCards(){
   var html=function(id,t){var e=document.getElementById(id);if(e)e.innerHTML=t;};
   set("locHeroPlace","检测中…");set("locHeroIp","");set("locHeroIsp","");html("locHeroFlag","");
   var cons=document.getElementById("locHeroConsensus");if(cons){cons.textContent="多源定位核对中…";cons.className="loc-consensus warn";}
+  paintLocPurityBar(null,false);
   set("ipBig","检测中…");html("flagImg","");set("exitLoc","检测中…");set("exitIsp","正在询问回显服务…");set("exitSrc","");
   set("domIp","检测中…");html("domFlag","");set("domLoc","向国内回显服务询问直连出口…");set("domIsp","");set("domSrc","");set("domTag","检测中");
   paintAttrBadges(document.getElementById("exitAttrNative"),document.getElementById("exitAttrType"),null);
@@ -4829,52 +5221,38 @@ function setDetecting(on,text){
   detectingRow.hidden=!on;
   if(on&&text){var t=document.getElementById("detectingText");if(t)t.textContent=text;}
 }
-// v0.9.9 自动检测先等 IPv6 回显（短超时、任一源先回即用），确认后再直查主卡。
-// 以前先查访客 IPv4（香港）渲染、回显后才换 IPv6（新加坡），看起来像缓存串了。
-function probeV6Echo(timeoutMs){
-  return new Promise(function(resolve){
-    var sources=ECHO_SOURCES.filter(function(s){return s[3]==="v6";});
-    if(!sources.length){resolve(null);return;}
-    var done=false,pending=sources.length,ctrls=[];
-    var timer=setTimeout(function(){finish(null);},timeoutMs||3000);
-    function finish(v){
-      if(done)return;done=true;clearTimeout(timer);
-      ctrls.forEach(function(c){try{c.abort();}catch(e){}});
-      resolve(v||null);
-    }
-    function settle(){pending--;if(pending<=0)finish(null);}
-    sources.forEach(function(s){
-      var ctrl=("AbortController" in window)?new AbortController():null;
-      if(ctrl)ctrls.push(ctrl);
-      fetch(s[1]+(s[1].indexOf("?")>=0?"&":"?")+"_="+Date.now(),{cache:"no-store",signal:ctrl?ctrl.signal:undefined})
-        .then(function(res){return s[2]==="text"?res.text():res.json();})
-        .then(function(body){
-          var ip=parseEchoIp(s[2],body);
-          if(ip&&ip.indexOf(":")>=0)finish({ip:ip,src:s[0]});
-          else settle();
-        })
-        .catch(function(){settle();});
-    });
-  });
-}
+// v0.9.24 不再用 IPv6 回显决定主卡：回显域名可能被智能分流到另一节点（香港），
+// 主卡恒查服务器直连 IP（不带 ip 参数），与竞品口径一致；回显只作分流对照。
 function query(ip,fresh){
   lastQueryIp=ip||"";
   var gen=++__queryGen;
   if(!ip||fresh)resetMainCards(); // 自动检测/重新检测不用缓存旧出口
   errorBox.style.display="none";
-  setDetecting(true,ip?"检测中…":"检测中…正在确认 IPv6 出口");
+  setDetecting(true,ip?"检测中…":"检测中…正在确认服务器直连出口");
   statusEl.textContent="检测中…";
   var targetPromise;
-  if(ip){
-    targetPromise=Promise.resolve({ip:ip,src:null,auto:false});
-  }else{
-    targetPromise=probeV6Echo(3000).then(function(v6){
-      if(gen!==__queryGen)return null;
-      window.__autoV6ProbeFound=!!v6;
-      if(v6)setDetecting(true,"检测中…已确认 IPv6 出口，正在评分");
-      return {ip:v6?v6.ip:"",src:v6?v6.src:null,auto:true};
-    });
+  if(!ip){
+    // v0.9.23 快+准 + v0.9.24 主出口口径：fast 回的即服务器直连 IP/定位秒出，
+    // 完整报告查同一个服务器 IP 校正；回显服务结果永不覆盖主卡。
+    fetch("/api/check?phase=fast",{cache:"no-store"}).then(function(res){return res.json();}).then(function(f){
+      if(gen!==__queryGen||!f||!f.ok||!f.location||lastReport)return;
+      var loc=f.location,place=zhPlace(loc);
+      var cc=loc.countryCode||"";
+      document.getElementById("locHeroPlace").textContent=place||"检测中…";
+      document.getElementById("locHeroFlag").innerHTML=cc?'<img src="https://flagcdn.com/w80/'+esc(cc.toLowerCase())+'.png" alt="'+esc(cc)+'" style="width:28px;height:auto;border-radius:4px;vertical-align:middle;box-shadow:0 1px 4px rgba(0,0,0,.25)" onerror=this.remove()>':"";
+      document.getElementById("locHeroIp").textContent=f.ip?maskIp(f.ip,"foreign"):"";
+      var net=f.network||{};
+      document.getElementById("locHeroIsp").textContent=[net.org,net.asn].filter(Boolean).join(" · ");
+      var cons=document.getElementById("locHeroConsensus");
+      if(cons){cons.textContent="Cloudflare 定位 · 12 源核对中…";cons.className="loc-consensus warn";}
+      document.getElementById("ipBig").textContent=f.ip?maskIp(f.ip,"foreign"):"检测中…";
+      document.getElementById("exitLoc").textContent=place||"检测中…";
+      document.getElementById("exitIsp").textContent=[net.org,net.asn].filter(Boolean).join(" · ")||"正在询问回显服务…";
+    }).catch(function(){});
   }
+  // 自动检测不带 ip 参数：服务端用 cf-connecting-ip（服务器直连，IPv6 连接自然优先），
+  // 不等回显、不被回显覆盖；手动查询才带 ip。
+  targetPromise=Promise.resolve(ip?{ip:ip,src:null,auto:false}:{ip:"",src:null,auto:true});
   targetPromise.then(function(target){
     if(!target||gen!==__queryGen)return null;
     var qs=[];if(target.ip)qs.push("ip="+encodeURIComponent(target.ip));qs.push("src=main");qs.push("fresh=1");
@@ -4895,12 +5273,13 @@ function query(ip,fresh){
     if(!r.ok){statusEl.textContent="检测失败";showError(r.error||"检测失败，请检查 IP 或域名格式后重试");return;}
     statusEl.textContent=r.domain?"已查询 "+r.domain+" → "+maskIp(r.ip):ip?"已查询 "+maskIp(r.ip):"这是你当前的出口 IP";
     render(r);
-    if(o.target.auto&&o.target.src&&r.ip&&r.ip.indexOf(":")>=0){
-      document.getElementById("exitLabel").textContent="主出口 · IPv6（优先显示）";
-      document.getElementById("overviewCap").textContent="当前出口与风险评分（IPv6 主出口，IPv4 见下方次要行）";
-      var es=document.getElementById("exitSrc");if(es)es.textContent="IPv6 回显来源："+o.target.src;
-      var vt=document.getElementById("v6Title");
-      if(vt)vt.innerHTML='IPv4 出口 <small>次要行：双栈时 IPv4 与 IPv6 可能走不同出口</small>';
+    if(o.target.auto){
+      var es=document.getElementById("exitSrc");
+      if(es)es.textContent="服务器直连 IP（Cloudflare 连接数据）";
+      if(r.ip&&r.ip.indexOf(":")>=0){
+        var vt=document.getElementById("v6Title");
+        if(vt)vt.innerHTML='IPv4 出口 <small>次要行：双栈时 IPv4 与 IPv6 可能走不同出口</small>';
+      }
     }
   }).catch(function(e){
     if(gen!==__queryGen)return;
@@ -4931,6 +5310,16 @@ function closeSearch(){
 }
 function focusSearch(){openSearch();}
 document.getElementById("topSearchBtn").addEventListener("click",openSearch);
+// v0.9.14 顶栏工具箱：点开 12 工具，点工具/点外/Esc 收起
+(function(){
+  var btn=document.getElementById("toolsMenuBtn"),menu=document.getElementById("toolsMenu");
+  if(!btn||!menu)return;
+  function setTools(open){menu.hidden=!open;btn.setAttribute("aria-expanded",open?"true":"false");}
+  btn.addEventListener("click",function(ev){ev.stopPropagation();setTools(menu.hidden);});
+  menu.addEventListener("click",function(ev){if(ev.target.closest("[data-open]"))setTools(false);});
+  if(document.addEventListener)document.addEventListener("click",function(ev){if(!menu.hidden&&!ev.target.closest(".tools-menu-wrap"))setTools(false);});
+  if(document.addEventListener)document.addEventListener("keydown",function(ev){if(ev.key==="Escape")setTools(false);});
+})();
 document.getElementById("searchCloseBtn").addEventListener("click",closeSearch);
 var searchBackdropEl=document.getElementById("searchBackdrop");
 if(searchBackdropEl)searchBackdropEl.addEventListener("click",closeSearch);
@@ -4947,6 +5336,13 @@ document.getElementById("refreshBtn").addEventListener("click",function(){
   window.__forceEcho=true; // v0.7.6 重新检测强制全部回显重问、国内评分重查，不用旧结果
   query(lastQueryIp,true);
 });
+// v0.9.18 位置头牌刷新当前位置：强制回显重问当前出口，不用缓存旧位置
+var locRefreshBtn=document.getElementById("locRefreshBtn");
+if(locRefreshBtn)locRefreshBtn.addEventListener("click",function(){
+  window.__forceEcho=true;
+  var inp=document.getElementById("ipInput");if(inp)inp.value="";
+  query("",true);
+});
 function copyText(text,btn){
   function done(){var old=btn.textContent;btn.textContent="已复制";setTimeout(function(){btn.textContent=old;},1400);}
   if(navigator.clipboard&&navigator.clipboard.writeText){
@@ -4960,9 +5356,9 @@ document.getElementById("copySummary").addEventListener("click",function(){
   if(!lastReport)return;
   var r=lastReport,loc=r.location||{},net=r.network||{};
   var lines=[
-    (r.domain?"域名："+r.domain+" → ":"")+"IP："+maskIp(r.ip),
+    (r.domain?"域名："+r.domain+" → ":"")+"IP："+maskIp(r.ip,"foreign"),
     "IP 纯净度："+(r.score==null?"未检测":(100-r.score)+(r.provisional?"*":""))+" · 风险百分比："+(r.scoreDisplay||(r.score==null?"未检测":r.score+"%"))+"（"+(r.verdictLabel||r.band)+"，置信度"+(r.confidence||"-")+"）",
-    "归属地："+([loc.country,loc.region,loc.city].filter(Boolean).join(" / ")||"未检测"),
+    "归属地："+(zhPlace(loc," / ")||"未检测"),
     "网络："+(net.type||"未检测")+" · "+([net.asn,net.org].filter(Boolean).join(" ")||""),
     "扣分："+((r.deductions||[]).map(function(d){return d.item+" +"+d.points;}).join("；")||"无"),
     "说明：本站口径，不是封号概率；未检测项不等于干净。"
@@ -4990,7 +5386,7 @@ function closePanels(scrollBack){
 function openPanel(name){
   if(name==="ip"){closePanels(false);focusSearch();return;}
   if(name==="speed"){closePanels(false);var sp=document.getElementById("speedCard");if(sp)sp.scrollIntoView({behavior:"smooth",block:"start"});return;}
-  if(name==="status"){closePanels(false);var st=document.getElementById("tool-status");if(st)st.scrollIntoView({behavior:"smooth",block:"start"});return;}
+  if(name==="status"){closePanels(false);var md=document.getElementById("moreDetails");if(md)md.open=true;var st=document.getElementById("tool-status");if(st)st.scrollIntoView({behavior:"smooth",block:"start"});return;}
   var target=document.querySelector('[data-panel="'+name+'"]');
   if(!target)return;
   var wasHidden=target.hidden;
@@ -5041,18 +5437,130 @@ function greetHash(){
     return simpleHash(cv.toDataURL()+"|"+(navigator.userAgent||"")+"|"+screen.width+"x"+screen.height);
   }catch(e){return "未检测";}
 }
+// v0.9.22 鸡汤扩库 + 节日问候（站长确认）：原创文案，6 个时段各 8 句共 48 句，
+// 每次刷新页面随机一句（同一次打开内检测多次渲染不跳句）；节日当天节日问候优先于鸡汤。
+// 公历节日固定日期 + 母亲节/父亲节/感恩节（第几个星期几）+ 清明/冬至（2000-2099 节气近似公式）；
+// 农历节日用 Intl 中国历（闰月不算节日，除夕=明天是正月初一），不支持时只走公历。
+var GREETING_QUOTES={
+  night:["夜色再深，也别忘了给自己留一盏灯。","先好好休息，明天的事明天再赢。","把烦恼调成静音，今晚只管睡个好觉。","星星不赶路，你也不必熬夜赶路。","关掉屏幕，也给大脑放个假。","今天已经很努力了，剩下的交给明天。","夜里想不通的事，睡醒往往就有答案。","愿你梦里有风，醒来有光。"],
+  morning:["新的一天从容开始，好运正在路上。","把清晨过好，今天就赢了一半。","先吃好早餐，再去征服今天。","阳光已经上班，你也慢慢进入状态。","给今天留一点期待，也给自己留一点耐心。","起床这一步都做到了，后面没有那么难。","清晨的风很干净，愿你的心情也是。","不用一下子跑远，先稳稳迈出第一步。"],
+  forenoon:["一步一步来，慢一点也算前进。","专注眼前这一件小事，就是很好的开始。","把难事拆小，一件一件解决。","上午的效率最贵，先做最重要的那件。","不慌不忙，也是一种本事。","今天的进度条，由你亲手往前推。","遇到卡点先喝口水，思路会自己回来。","认真做事的人，运气一般不会太差。"],
+  noon:["停一停、吃口热饭，下午才有力气。","中午给自己充个电，下午继续发光。","午饭要好好吃，午休也要好好睡。","上午辛苦了，中午对自己好一点。","把上午的疲惫放下，下午重新出发。","一顿热饭，就是最实在的治愈。","眯一会儿不算偷懒，是给下午蓄力。","太阳正好，心情也晒一晒。"],
+  afternoon:["下午的风很轻，愿你的事也顺一点。","再坚持一下，今天的努力不会白费。","困了就站起来走走，灵感在路上。","把剩下的事排个序，一件件收尾。","下午茶的时间，留给自己五分钟。","慢工也能出细活，别跟自己较劲。","今天的你，比昨天又多懂了一点。","阳光偏西，好事也在慢慢靠近。"],
+  evening:["忙了一天，愿晚风替你卸下疲惫。","把今天收个好尾，明天再轻装出发。","晚饭慢慢吃，日子慢慢过。","今天不管顺不顺，都已经翻篇了。","陪陪家人，或者陪陪自己，都很好。","把手机放远一点，夜晚会安静很多。","愿你今晚有个好梦，明天有个好运气。","一天的辛苦，值得一杯热茶犒劳。"]
+};
+var HOLIDAY_GREETINGS={
+  "S1-1":["元旦快乐，新的一年愿你事事有回音。","新年第一天，愿好运从今天开始排队。"],
+  "S2-14":["情人节快乐，愿你被爱，也懂得爱自己。","今天宜说喜欢，也宜对自己好一点。"],
+  "S3-8":["妇女节快乐，愿每一位女性都被温柔以待。","今天向了不起的她致敬，也别忘了犒劳自己。"],
+  "S3-12":["植树节快乐，愿你种下的努力都长成大树。","今天宜种一棵树，也宜种下一个好习惯。"],
+  "S5-1":["劳动节快乐，辛苦的人今天好好休息。","每一份努力都值得被看见，节日快乐。"],
+  "S5-4":["青年节快乐，愿你永远有出发的勇气。","年轻不是年龄，是心里还有火。"],
+  "S6-1":["儿童节快乐，愿你心里的小孩一直都在。","今天可以幼稚一点，快乐最重要。"],
+  "S9-10":["教师节快乐，向传道授业的老师道声辛苦。","一朝为师，恩情难忘，节日快乐。"],
+  "S10-1":["国庆快乐，愿山河锦绣、日子安稳。","举国同庆，愿你假期愉快、出行平安。"],
+  "S10-31":["万圣节快乐，愿今晚只有糖果没有惊吓。","不给糖就捣蛋，祝你玩得开心。"],
+  "S12-24":["平安夜快乐，愿你平安喜乐、事事顺心。","今夜星光很亮，愿好运陪你入梦。"],
+  "S12-25":["圣诞快乐，愿礼物和好运一起到。","铃儿响叮当，祝你节日愉快。"],
+  "S12-31":["跨年快乐，把今年的好运带进明年。","今晚一起倒数，迎接全新的开始。"],
+  "QINGMING":["清明时节，慎终追远，也珍惜眼前人。","春风送暖，愿逝者安息、生者安康。"],
+  "DONGZHI":["冬至快乐，记得吃饺子或汤圆，暖暖过冬。","冬至大如年，愿你从今天起好运渐长。"],
+  "MOTHER":["母亲节快乐，记得给妈妈打个电话。","妈妈的爱最实在，今天好好陪陪她。"],
+  "FATHER":["父亲节快乐，记得跟爸爸说声辛苦了。","爸爸不善言辞，爱却一直都在。"],
+  "THANKSGIVING":["感恩节快乐，感谢生活里每一个帮过你的人。","心怀感恩，日子会越过越暖。"],
+  "L1-1":["春节快乐，愿你新的一年福气满满。","大年初一拜大年，祝你万事顺遂。"],
+  "L1-15":["元宵节快乐，愿你团团圆圆、甜甜蜜蜜。","今晚月圆人圆，记得吃碗汤圆。"],
+  "L2-2":["龙抬头，好运抬头，愿你一年顺顺当当。","二月二龙抬头，剪个头、迎好运。"],
+  "L5-5":["端午安康，愿你粽子香甜、平安顺遂。","端午节快乐，记得吃粽子、挂艾草。"],
+  "L7-7":["七夕快乐，愿有情人终成眷属。","今晚星河滚烫，愿你遇见对的人。"],
+  "L7-15":["中元节，慎终追远，愿家人平安健康。","心怀敬意，珍惜当下，愿一切安好。"],
+  "L8-15":["中秋快乐，愿你月圆人圆事事圆。","千里共婵娟，祝你团圆美满。"],
+  "L9-9":["重阳节快乐，愿长辈健康长寿。","登高望远，愿你步步高升。"],
+  "L12-8":["腊八节快乐，喝碗腊八粥，暖暖过冬。","过了腊八就是年，年味越来越浓了。"],
+  "L12-23":["小年快乐，扫尘迎新，准备过年啦。","小年到，愿你灶台有烟火、心里有温暖。"],
+  "CHUXI":["除夕快乐，愿你团团圆圆守岁迎新。","今夜辞旧迎新，愿明年事事顺心。"],
+  "GUOQING_ZHONGQIU":["国庆中秋双节同庆，愿你家国同圆、双倍快乐。","双节相逢，祝你假期愉快、团圆美满。"],
+  "YUANDAN_CHUNJIE":["元旦春节双节同庆，愿你新年双倍好运。","双节相逢，祝你福气满满、万事顺遂。"]
+};
+function greetingPeriod(h){return h<6||h>=23?"night":h<9?"morning":h<12?"forenoon":h<14?"noon":h<18?"afternoon":"evening";}
+function lunarMonthDay(date){
+  try{
+    var parts=new Intl.DateTimeFormat("en-u-ca-chinese",{month:"numeric",day:"numeric"}).formatToParts(date),m="",d=0;
+    for(var i=0;i<parts.length;i++){
+      if(parts[i].type==="month")m=parts[i].value;
+      else if(parts[i].type==="day")d=parseInt(parts[i].value,10);
+    }
+    var month=parseInt(m,10);
+    if(!month||!d)return null;
+    return {month:month,day:d,leap:m.indexOf("bis")>=0};
+  }catch(e){return null;}
+}
+function nthWeekdayOfMonth(now,weekday,n){
+  return now.getDay()===weekday&&Math.floor((now.getDate()-1)/7)+1===n;
+}
+function solarTermDay(year,constant){
+  var y=year%100;
+  return Math.floor(y*0.2422+constant)-Math.floor(y/4);
+}
+function holidayGreetingKey(now){
+  var m=now.getMonth()+1,d=now.getDate(),year=now.getFullYear(),solar="",lunar="";
+  if(year>=2000&&year<2100&&m===4&&d===solarTermDay(year,4.81))solar="QINGMING";
+  else if(year>=2000&&year<2100&&m===12&&d===solarTermDay(year,21.94))solar="DONGZHI";
+  else if(m===5&&nthWeekdayOfMonth(now,0,2))solar="MOTHER";
+  else if(m===6&&nthWeekdayOfMonth(now,0,3))solar="FATHER";
+  else if(m===11&&nthWeekdayOfMonth(now,4,4))solar="THANKSGIVING";
+  else{solar="S"+m+"-"+d;if(!HOLIDAY_GREETINGS[solar])solar="";}
+  var ld=lunarMonthDay(now);
+  if(ld&&!ld.leap){
+    var tomorrow=lunarMonthDay(new Date(year,m-1,d+1,12));
+    if(ld.month===12&&tomorrow&&tomorrow.month===1&&tomorrow.day===1&&!tomorrow.leap)lunar="CHUXI";
+    else{lunar="L"+ld.month+"-"+ld.day;if(!HOLIDAY_GREETINGS[lunar])lunar="";}
+  }
+  if(solar==="S10-1"&&lunar==="L8-15")return "GUOQING_ZHONGQIU";
+  if(solar==="S1-1"&&lunar==="L1-1")return "YUANDAN_CHUNJIE";
+  return lunar||solar;
+}
+function pickGreetingQuote(now,rand){
+  var random=typeof rand==="function"?rand:Math.random;
+  var key=holidayGreetingKey(now);
+  var pool=key?HOLIDAY_GREETINGS[key]:GREETING_QUOTES[greetingPeriod(now.getHours())];
+  var idx=Math.floor(random()*pool.length);
+  if(idx<0)idx=0;
+  if(idx>=pool.length)idx=pool.length-1;
+  return pool[idx];
+}
+var greetingQuoteCache={key:"",quote:""};
+function currentGreetingQuote(now){
+  var key=now.getFullYear()+"-"+(now.getMonth()+1)+"-"+now.getDate()+"-"+greetingPeriod(now.getHours());
+  if(greetingQuoteCache.key!==key)greetingQuoteCache={key:key,quote:pickGreetingQuote(now)};
+  return greetingQuoteCache.quote;
+}
 function renderGreeting(){
   var out=document.getElementById("greetOut");if(!out)return;
   var r=lastReport,loc=(r&&r.location)||{};
-  var h=new Date().getHours();
+  var now=new Date(),h=now.getHours();
   var hello=h<6?"夜深了":h<9?"早上好":h<12?"上午好":h<14?"中午好":h<18?"下午好":h<23?"晚上好":"夜深了";
-  var city=loc.city||loc.region||loc.country||"";
+  // v0.9.22 鸡汤扩库随机 + 节日问候优先（见上方 GREETING_QUOTES / HOLIDAY_GREETINGS）
+  var quote=currentGreetingQuote(now);
+  // v0.9.20 问候卡背景=当前地区地图：有可信经纬度才加载 OSM 瓦片并显示署名，没有保持纯色
+  var greetCard=document.getElementById("greetCard"),greetMap=document.getElementById("greetMap"),greetAttr=document.getElementById("greetMapAttr");
+  if(greetMap&&typeof loc.latitude==="number"&&typeof loc.longitude==="number"){
+    greetMap.style.backgroundImage="url("+mapTileUrl(loc.latitude,loc.longitude)+")";
+    if(greetAttr)greetAttr.hidden=false;
+    if(greetCard&&greetCard.classList)greetCard.classList.add("has-map");
+  }else if(greetMap){
+    greetMap.style.backgroundImage="";
+    if(greetAttr)greetAttr.hidden=true;
+    if(greetCard&&greetCard.classList)greetCard.classList.remove("has-map");
+  }
+  var city=zhCity(loc); // v0.9.25 问候中文地名
   var ua=navigator.userAgent||"";
   var browser=ua.indexOf("Edg/")>=0?"Edge":ua.indexOf("Chrome/")>=0?"Chrome":ua.indexOf("Firefox/")>=0?"Firefox":ua.indexOf("Safari/")>=0?"Safari":"浏览器";
   var os=ua.indexOf("Windows")>=0?"Windows":ua.indexOf("Android")>=0?"Android":(ua.indexOf("iPhone")>=0||ua.indexOf("iPad")>=0)?"iOS":ua.indexOf("Mac OS")>=0?"macOS":ua.indexOf("Linux")>=0?"Linux":"设备";
   var tz="未检测";try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||tz;}catch(e){}
   var lines=[];
-  lines.push("<p>"+hello+(city?"，来自 <b>"+esc(city)+"</b> 的朋友":"")+"。</p>");
+  // v0.9.21 鸡汤句同行跟在问候语后面（站长确认），不再单独成块
+  lines.push("<p>"+hello+(city?"，来自 <b>"+esc(city)+"</b> 的朋友":"")+"。"+'<span class="quote">'+esc(quote)+"</span></p>");
   if(r){
     var scoreTxt=r.score==null?"还没测出分数":"IP 纯净度 <b>"+(100-r.score)+(r.provisional?"*":"")+"</b>、风险百分比 <b>"+esc(r.scoreDisplay||(r.score+"%"))+"</b>（"+esc(r.verdictLabel||r.band||"")+"）";
     lines.push("<p>你访问海外站点时走的出口是 <b>"+esc(maskIp(r.ip))+"</b>，"+scoreTxt+"。"+
