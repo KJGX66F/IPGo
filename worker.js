@@ -46,7 +46,10 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.25";
+export const VERSION = "v0.9.31";
+// v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
+export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
+export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
 
 // 公开黑名单（免费公开查询）。weight：UCEPROTECT 按整段封、邻居连坐，只算半家。
 // Spamhaus 拒绝公共解析器查询，单独标「无法检测」。
@@ -2176,6 +2179,11 @@ export function validatePromoConfig(raw) {
       bottom: [r.resultBelow, r.footer].filter((x) => !isPromoPlaceholder(x)),
     };
   }
+  // v0.9.30 示例链接迁移：KV 里若存着开源版示例链接（example.com/.org/.net + 示例链接标题），
+  // 按位置换回本站默认链接（原型=科技共享 YouTube/博客/导航；开源版默认即示例，不受影响）。
+  if (Array.isArray(src.top)) src.top = src.top.map((x, i) =>
+    (x && /^https?:\/\/example\.(com|org|net)\/?$/i.test(String(x.url || "")) && /^示例链接/.test(String(x.title || "")) && PROMO_CONFIG.top[i])
+      ? { ...PROMO_CONFIG.top[i], image: x.image || "", coupon: x.coupon || "", enabled: x.enabled !== false } : x);
   const config = ensureDefaultPromoPlaceholders({
     enabled: src.enabled !== false,
     top: normalizePromoGroup(src.top, "top", errors),
@@ -2259,7 +2267,7 @@ function sessionCookieHeader(value, url) {
 function adminShell(title, body, wide) {
   return "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">" +
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-    "<meta name=\"robots\" content=\"noindex,nofollow\"><title>" + escHtml(title) + " · IP 纯净度检测</title>" +
+    "<meta name=\"robots\" content=\"noindex,nofollow\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"" + ICON_DATA_URI + "\"><title>" + escHtml(title) + " · IP 纯净度检测</title>" +
     "<style>body{font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#f5f6f8;color:#171717;margin:0;padding:24px 16px 60px}" +
     ".box{max-width:760px;margin:0 auto;background:#fff;border:1px solid #ebebeb;border-radius:14px;padding:22px}" +
     "h1{font-size:19px;margin:0 0 6px}h2{font-size:15px;margin:22px 0 8px}.muted{color:#737373;font-size:13px;line-height:1.7}" +
@@ -2501,6 +2509,9 @@ export async function handleRequest(request, env, fetchFn) {
   const url = new URL(request.url);
   const clientIp = request.headers.get("cf-connecting-ip") || "local";
 
+  if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico" || url.pathname === "/icon.svg") {
+    return new Response(ICON_SVG, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
+  }
   if (url.pathname === "/api/check") {
     // v0.7.6 国内直连评分走独立限流桶；v0.9.9 主卡/国内/IPv6 恒绕缓存读，
     // 切节点后不许先拿旧出口报告（香港）渲染再换新出口（新加坡）。
@@ -2757,6 +2768,9 @@ export function renderPage(promoConfig) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IP纯净度检测 - IP查询 / IP风控 / 原生IP与住宅机房判定</title>
+<link rel="icon" type="image/svg+xml" href="${ICON_DATA_URI}">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<meta name="theme-color" content="#0b5fa5">
 <meta name="description" content="免费 IP 纯净度检测：打开自动测当前出口 IP，也可输入任意 IPv4/IPv6 查询风险百分比、归属地、ASN、住宅或机房、原生或广播、代理 VPN 标记与黑名单，扣分规则和数据来源全部公开。">
 <style>
 :root{
@@ -2776,7 +2790,7 @@ body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei
 a{color:var(--accent)}
 .topbar{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--border)}
 .topbar-in{max-width:1120px;margin:0 auto;padding:9px 16px;display:flex;align-items:center;gap:11px}
-.logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--hero1),var(--hero2));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex:none}
+.logo{width:32px;height:32px;border-radius:9px;flex:none;display:block}
 .site-name{font-weight:800;font-size:16px}
 .site-ver{font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 8px}
 .topbar nav{margin-left:auto;display:flex;gap:16px;font-size:14px}
@@ -2983,7 +2997,7 @@ body{font-size:14px;line-height:1.5}
 .topbar{background:transparent;border-bottom:0;top:8px}
 .topbar-in{max-width:1000px;padding:4px 11px;min-height:44px;border-radius:999px;border:1px solid color-mix(in srgb,var(--border) 70%,transparent);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 8px 24px -10px rgba(0,0,0,.12)}
 @media(max-width:1040px){.topbar-in{margin:0 12px}}
-.logo{width:28px;height:28px;border-radius:8px;font-size:12px}
+.logo{width:28px;height:28px;border-radius:8px}
 .site-name{font-size:15px;font-weight:700}
 .topbar nav{font-size:13px;gap:14px}
 .theme-btn,.search-btn{padding:4px 10px;font-size:12px;border-radius:8px}
@@ -3482,13 +3496,49 @@ footer{margin-top:14px;line-height:1.6}
 .exit-card .attr-badge .guess{font-size:10px;padding:1px 6px}
 @media(max-width:560px){.exit-card .attr-badges{width:min(240px,100%)}.exit-card .attr-badge{font-size:15px;padding:7px 4px}}
 
+/* v0.9.31 顶栏自适应（站长确认：手机标题竖排挤爆，修成手机/平板/电脑自适应）：
+   根因：顶栏一排塞 logo+标题+版本号+工具箱+导航+查询+深色，标题没防换行，
+   窄屏被 flex 压成一字一行。修法：标题/按钮永不换行，逐档收起次要文字——
+   平板藏导航与 Ctrl K、手机查询只留图标、极窄藏版本号与深色文字。
+   顶栏圆角随高度收敛，窄屏不再变大椭圆。 */
+.topbar-in{flex-wrap:nowrap;min-width:0}
+.topbar-in>*{flex:none}
+.site-name{white-space:nowrap;min-width:0}
+.site-ver{white-space:nowrap}
+.topbar nav{white-space:nowrap}
+.search-btn,.theme-btn{white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+@media(max-width:900px){
+  .topbar nav{display:none}
+  .search-btn kbd{display:none}
+  .topbar-in{gap:9px}
+}
+@media(max-width:640px){
+  .topbar{top:6px}
+  .topbar-in{margin:0 8px;padding:5px 8px;gap:7px;border-radius:18px;min-height:42px}
+  .logo{width:26px;height:26px;border-radius:7px}
+  .site-name{font-size:14px}
+  .site-ver{font-size:10.5px;padding:0 6px}
+  .tools-menu-btn{padding:5px 10px;font-size:12.5px}
+  .search-btn{padding:5px 9px;font-size:14px;line-height:1}
+  .search-btn .search-txt{display:none}
+  .theme-btn{padding:5px 9px;font-size:12px}
+  .tools-menu{width:min(92vw,640px)}
+}
+@media(max-width:400px){
+  .site-ver{display:none}
+  .theme-btn .theme-txt{display:none}
+  .theme-btn{font-size:14px;line-height:1}
+  .tools-menu-btn{padding:5px 8px}
+  .topbar-in{gap:6px;padding:5px 7px}
+}
+
 </style>
 </head>
 <body>
 <div class="panel-backdrop" id="panelBackdrop" hidden></div>
 <div class="panel-backdrop" id="searchBackdrop" hidden></div>
 <div class="topbar"><div class="topbar-in">
-<div class="logo">IP</div>
+<img class="logo" src="${ICON_DATA_URI}" alt="IP 纯净度检测图标" width="32" height="32">
 <span class="site-name">IP 纯净度检测</span><span class="site-ver">${VERSION}</span>
 <div class="tools-menu-wrap"><button class="tools-menu-btn" id="toolsMenuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu">🧰 工具箱 ▾</button><div class="tools-menu" id="toolsMenu" hidden role="menu" aria-label="工具箱"><div class="tools-menu-head"><b>工具箱</b><small>12 个工具 · 能测的真测，测不了的明说</small></div><div class="tools-grid">
 <button class="tool-card" type="button" data-open="ip"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><b>IP 信息查询</b><span>纯净度、归属地、ASN、黑名单</span></button>
@@ -3505,8 +3555,8 @@ footer{margin-top:14px;line-height:1.6}
 <button class="tool-card" type="button" data-open="status"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-8M22 19H2"/></svg><b>服务状态</b><span>各家官方状态页聚合</span></button>
 </div></div></div>
 <nav><a href="#result" data-nav="result">检测结果</a><a href="#tool=rules" data-open="rules">评分规则</a><a href="#tool=faq" data-open="faq">常见问题</a><a href="#tool=privacy" data-open="privacy">隐私</a></nav>
-<button class="search-btn" id="topSearchBtn" type="button">🔍 查询 IP<kbd>Ctrl K</kbd></button>
-<button class="theme-btn" id="themeBtn" type="button" aria-pressed="false" title="切换深色模式">🌙 深色</button>
+<button class="search-btn" id="topSearchBtn" type="button" aria-label="查询 IP" title="查询 IP"><span class="search-ico" aria-hidden="true">🔍</span><span class="search-txt">查询 IP</span><kbd>Ctrl K</kbd></button>
+<button class="theme-btn" id="themeBtn" type="button" aria-pressed="false" title="切换深色模式" aria-label="切换深色模式"><span class="theme-ico" aria-hidden="true">🌙</span><span class="theme-txt">深色</span></button>
 </div></div>
 
 ${promoLeftHtml}
@@ -3947,7 +3997,7 @@ if(document.addEventListener)document.addEventListener("click",function(ev){
   function apply(d){
     document.documentElement.setAttribute("data-theme",d?"dark":"light");
     var btn=document.getElementById("themeBtn");
-    btn.textContent=d?"☀️ 亮色":"🌙 深色";
+    btn.innerHTML=d?'<span class="theme-ico" aria-hidden="true">☀️</span><span class="theme-txt">亮色</span>':'<span class="theme-ico" aria-hidden="true">🌙</span><span class="theme-txt">深色</span>';
     btn.setAttribute("aria-pressed",d?"true":"false");
     btn.title=d?"切换亮色模式":"切换深色模式";
   }
