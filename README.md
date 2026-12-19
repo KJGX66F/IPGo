@@ -1,0 +1,61 @@
+# IPGo — IP 纯净度检测站（开源免费）
+
+开源免费，欢迎二创，允许商业使用；要求保留署名和来源（见下方 License）。
+
+单文件 Cloudflare Worker：IP 位置多源核对（12 家定位源多数决）、网站测速、IP 纯净度/风险评分、原生/广播与住宅/机房判定、25 家 DNS 黑名单、WebRTC 泄漏、双出口（国内直连 + 国外代理 + IPv6）检测、推广位后台。
+
+**优先级：IP 位置第一，测速第二，分数次要。** 所有结果为真实检测，未能检测如实标注，不编数字。
+
+## 一键部署（Cloudflare）
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KJGX66F/IPGo)
+
+点按钮 → 登录 Cloudflare → 按提示创建 Worker（名字自己随便敲一串随机字符，别照抄示例）→ 部署完成打开 workers.dev 地址即可用。
+
+## 手动部署（推荐，小白不出错）
+
+1. 打开 [Cloudflare 控制台](https://dash.cloudflare.com/) → Workers 和 Pages → 创建 → Worker，名字自己随便敲一串随机字符（别照抄任何示例名）。
+2. 点「编辑代码」，删掉默认代码，把本仓库 [`worker.js`](worker.js) 全选复制粘贴进去，点部署。
+3. 打开分配的 workers.dev 地址，看到检测页即成功。
+4. （可选）绑自定义域名：Worker → 设置 → 触发器 → 自定义域。
+5. 更新版本：把新版 `worker.js` 整段粘贴覆盖，重新部署。
+
+## 可选配置（不配也能跑）
+
+在 Worker → 设置 → 变量和密钥 里添加（密钥自己注册，不要发给任何人）：
+
+| 变量 | 用途 | 注册 |
+|---|---|---|
+| `PROXYCHECK_KEY` | 代理/VPN/机房/风险主源（免费 1000 次/天） | https://proxycheck.io |
+| `IPINFO_TOKEN` | ASN 名称投票 | https://ipinfo.io |
+| `IPQS_KEY` / `IPDATA_KEY` / `IPGEOLOCATION_KEY` / `ABSTRACT_KEY` / `IP2LOCATION_KEY` / `IPURE_KEY` / `CLEANIP_KEY` | 更多投票源，填了自动进投票 | 各官网 |
+| `ADMIN_PASSWORD` | `/admin` 推广后台密码（自己定） | — |
+
+KV（可选）：建一个 KV 命名空间（名字随机起），在 Worker 设置里绑两个绑定名 `PROMO_KV` 与 `CACHE_KV` 指向它，推广配置与缓存即可持久化。
+
+推广位：默认是示例占位 + 广告位招租，部署后打开 `/admin` 填表改成自己的链接，或改 `worker.js` 顶部 `PROMO_CONFIG`。
+
+## 本地运行
+
+```bash
+node --test        # 测试
+npx wrangler dev   # 本地预览（需 wrangler）
+```
+
+## 数据源与署名
+
+- 定位 12 家并行多数决：ipwhois.io、freeipapi.com、ipapi.is、IPQuery、GeoJS、iplocation.net、IP.SB、ip.guide、HackMyIP（DB-IP Lite CC BY 4.0，页脚回链）、DB-IP 免费 API（署名回链）、reallyfreegeoip、ip2c。
+- 代理/风险投票：proxycheck、IPQuery、Shodan InternetDB、HackMyIP 及可选密钥源；黑名单 25 家公开 DNSBL（Spamhaus 拒绝公共解析器，标无法检测）。
+- 非商用源（ip-api 免费档、AbuseIPDB 免费档、SANS ISC）未采用。
+- 评分防误判设计借鉴 [yt1988/ip-quality-test](https://github.com/yt1988/ip-quality-test)（MIT，Copyright (c) 2026 yt1988）并翻转口径；one-ip（AGPL）仅参考功能清单，未使用其代码。
+- 各免费源商用条款请在流量/广告起来前逐家复核。
+
+## 免责声明
+
+评分是本站口径的参考值，不代表封号概率，与其他站分数不可直接比较。检测结果受数据源额度与网络分流影响，未检测项如实标注。
+
+## License
+
+[MIT](LICENSE) — 开源免费，欢迎二创，允许商业使用。
+
+**署名要求**：使用、修改、再分发或商业部署本项目时，必须保留版权声明与许可文本，并在页面页脚或文档中注明来源：[IPGo](https://github.com/KJGX66F/IPGo)（作者 KJGX66F）。

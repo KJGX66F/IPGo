@@ -1,0 +1,15 @@
+# 部署名自己随便敲一串随机字符，别照抄这个示例名。
+name = "x7k2m9q4"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+# 可选 KV：建一个命名空间（名字随机起），两个绑定指向它
+# [[kv_namespaces]]
+# binding = "PROMO_KV"
+# id = "填你自己创建的 KV 命名空间 id"
+# [[kv_namespaces]]
+# binding = "CACHE_KV"
+# id = "填你自己创建的 KV 命名空间 id"
+
+# 可选密钥不要写进文件，在 Cloudflare 控制台 Worker 设置里加 Secret：
+# PROXYCHECK_KEY / IPINFO_TOKEN / ADMIN_PASSWORD 等，见 README。
