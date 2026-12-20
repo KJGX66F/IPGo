@@ -20,7 +20,7 @@
 // v0.7.3：恢复原来上下招租位——顶部默认 3 自有链接 + 2 招租，底部默认结果下 + 页脚 2 招租；
 // 已有 KV 配置加载时顶部不足 5 位自动补招租、底部为空自动补 2 位，站长不用再手动加。两侧仍默认空。
 // 类名用 promo 中性命名，避免被拦截插件按 ad 类名误杀。
-// 默认推广位为示例占位，部署后在 /admin 后台改成自己的链接。
+// 默认推广位为作者链接，部署后在 /admin 后台改成自己的，或改下方 PROMO_CONFIG。
 const PROMO_TOP_PLACEHOLDERS = [
   { label: "广告", title: "广告位招租", text: "顶部黄金位 · 合作联系", url: "", icon: "" },
   { label: "广告", title: "广告位招租", text: "原生卡片位 · 不弹窗", url: "", icon: "" },
@@ -35,9 +35,9 @@ export const PROMO_CONFIG = {
   // v0.7.3 默认恢复上下招租：顶部 3 自有 + 2 招租，底部 2 招租，两侧为空。
   enabled: true,
   top: [
-    { label: "自有推广", title: "示例链接一", text: "免费工具与教程", url: "https://example.com/", icon: "example.com" },
-    { label: "自有推广", title: "示例链接二", text: "图文教程与工具汇总", url: "https://example.org/", icon: "example.org" },
-    { label: "自有推广", title: "示例链接三", text: "常用工具一站直达", url: "https://example.net/", icon: "example.net" },
+    { label: "自有推广", title: "科技共享 YouTube", text: "免费工具与教程", url: "https://www.youtube.com/@kejigongxiang", icon: "www.youtube.com" },
+    { label: "自有推广", title: "科技共享博客", text: "图文教程与工具汇总", url: "https://kjgx668.blogspot.com", icon: "kjgx668.blogspot.com" },
+    { label: "自有推广", title: "科技共享导航站", text: "常用工具一站直达", url: "https://kjgx.168668520.xyz/", icon: "kjgx.168668520.xyz" },
     ...PROMO_TOP_PLACEHOLDERS.map((x) => ({ ...x })),
   ],
   left: [],
@@ -3906,9 +3906,9 @@ ${promoBottomHtml}
 
 <footer>
 <div style="margin-bottom:6px;font-size:13.5px">
-<a href="https://example.com/" target="_blank" rel="noopener">▶ 示例链接</a> ·
-<a href="https://example.org/" target="_blank" rel="noopener">📝 示例博客</a> ·
-<a href="https://example.net/" target="_blank" rel="noopener">🧭 示例导航</a>
+<a href="https://www.youtube.com/@kejigongxiang" target="_blank" rel="noopener">▶ YouTube 科技共享</a> ·
+<a href="https://kjgx668.blogspot.com" target="_blank" rel="noopener">📝 博客</a> ·
+<a href="https://kjgx.168668520.xyz/" target="_blank" rel="noopener">🧭 导航站</a>
 </div>
 <details class="footer-sources"><summary>数据来源与署名（点开）</summary>数据来源：ipwhois.io / freeipapi.com / ipapi.is / IPQuery / GeoJS / iplocation.net / IP.SB / ip.guide / <a href="https://hackmyip.com" target="_blank" rel="noopener">HackMyIP</a> / <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>（CC BY 4.0）/ reallyfreegeoip / ip2c.org（定位/ASN，12 源并行多数决）· RDAP（注册国/网段）· Shodan InternetDB / RIPEstat / AlienVault OTX / BGPView / Team Cymru（公开扫描/路由/情报）· 公开 DNS 黑名单 25 家（SpamCop、UCEPROTECT、Mailspike、PSBL、s5h、DroneBL、Barracuda、GBUdb、blocklist.de、Anonmails、SORBS、SpamRATS、Hostkarma 等）· proxycheck.io / IPinfo / IPQualityScore / IPdata / IPGeolocation / AbstractAPI / IP2Location / IPure / CleanIP（配置密钥后启用多源交叉投票；IPinfo Lite 数据 CC BY-SA 4.0，署名 <a href="https://ipinfo.io" target="_blank" rel="noopener">IPinfo</a>）· Cloudflare 连接数据 · 地图 © OpenStreetMap contributors<br>
 评分防误判与数据源清单借鉴开源项目 <a href="https://github.com/yt1988/ip-quality-test" target="_blank" rel="noopener">ip-quality-test</a>（MIT，Copyright (c) 2026 yt1988）并翻转口径；非商用源 ip-api/AbuseIPDB/SANS 未采用 · IP 纯净度检测 ${VERSION} · 广告与评分独立</details>
@@ -4500,7 +4500,7 @@ var CONN_SITES=[
   ["微信","https://weixin.qq.com/"],
   ["GitHub","https://github.com/"],
   ["Cloudflare","https://www.cloudflare.com/"],
-  ["YouTube","https://example.com/"]
+  ["YouTube","https://www.youtube.com/"]
 ];
 function probeRow(name,url,id){
   var host=url.split("://")[1].split("/")[0];
@@ -4907,7 +4907,7 @@ document.getElementById("chatgptBtn").addEventListener("click",function(){aiTool
 document.getElementById("claudeBtn").addEventListener("click",function(){aiToolCheck("Claude","claude.ai","claudeOut");});
 var UNLOCK_SITES=[
   ["Netflix","https://www.netflix.com/"],
-  ["YouTube","https://example.com/"],
+  ["YouTube","https://www.youtube.com/"],
   ["Disney+","https://www.disneyplus.com/"],
   ["Gemini","https://gemini.google.com/"],
   ["Grok","https://grok.com/"],

@@ -324,7 +324,6 @@ test("页面含 SEO 词、广告标注、免责声明、新版组件", () => {
     assert.ok(html.includes(needle), "页面缺少：" + needle);
   }
   assert.ok(!html.includes("promo-tag"), "推广卡不显示角标");
-  
   assert.ok(!/<script[^>]+src="https?:\/\//.test(html), "不得加载外部脚本");
   assert.ok(html.includes("flagcdn.com"), "国旗图片应来自 flagcdn（Windows 无国旗 emoji）");
 });
@@ -1168,9 +1167,9 @@ test("v0.5.7 WebRTC 详细面板 + 广告行恢复 + 自有链接 + 外国默认
   assert.ok(html.includes("repeat(var(--promo-cols,5)"), "广告行列数随位数");
   assert.ok(html.includes("广告位招租"), "v0.7.3 默认恢复上下招租位");
   // 自有链接：广告卡2 YouTube + 页脚 YouTube/博客/导航站
-  assert.ok(html.includes("https://example.com/"), "YouTube 科技共享");
-  assert.ok(html.includes("https://example.org/"), "博客");
-  assert.ok(html.includes("https://example.net/"), "导航站");
+  assert.ok(html.includes("https://www.youtube.com/@kejigongxiang"), "YouTube 科技共享");
+  assert.ok(html.includes("https://kjgx668.blogspot.com"), "博客");
+  assert.ok(html.includes("https://kjgx.168668520.xyz/"), "导航站");
   assert.ok(html.includes('target="_blank" rel="noopener"'), "外链新窗口");
   // WebRTC 面板结构
   for (const needle of ["rtcVerdict", "rtcSummary", "rtcTableBody", "rtcRerun", "重新检测",
@@ -1246,9 +1245,9 @@ test("v0.5.8/v0.7.3 顶部广告行：默认自有链接 3 位 + 招租 2 位自
   }
   // 前三位自有链接 + 自动 favicon（站点图标优先，Google 图标服务兜底，再失败隐藏）
   for (const [url, icon] of [
-    ["https://example.com/", "example.com"],
-    ["https://example.org/", "example.org"],
-    ["https://example.net/", "example.net"],
+    ["https://www.youtube.com/@kejigongxiang", "www.youtube.com"],
+    ["https://kjgx668.blogspot.com", "kjgx668.blogspot.com"],
+    ["https://kjgx.168668520.xyz/", "kjgx.168668520.xyz"],
   ]) {
     assert.ok(row.includes('href="' + url + '"'), "自有链接 " + url);
     assert.ok(row.includes('src="https://' + icon + '/favicon.ico"'), "自动图标 " + icon);
@@ -1268,7 +1267,7 @@ test("v0.5.8/v0.7.3 顶部广告行：默认自有链接 3 位 + 招租 2 位自
   assert.ok(html.includes("@media(max-width:900px){.promo-row{grid-template-columns:repeat(3,minmax(0,1fr))}}"));
   assert.ok(html.includes("@media(max-width:560px){.promo-row{grid-template-columns:repeat(2,minmax(0,1fr))}"));
   // 页脚链接保留
-  assert.ok(html.includes("示例链接") && html.includes("示例导航"), "页脚链接保留");
+  assert.ok(html.includes("YouTube 科技共享") && html.includes("导航站"), "页脚链接保留");
   // 点击/展示计数：top1-5 均接受（旧白名单漏顶部槽位）
   for (const slot of ["top1", "top3", "bottom1"]) {
     const res = await handleRequest(new Request("http://x/api/promo-event", {
@@ -1586,7 +1585,7 @@ test("v0.7/v0.7.3 推广总开关 + 动态增减 + 上下默认招租补位", as
     bottom: [{ label: "广告", title: "底广告", text: "", url: "https://example.com", button: "去看看", enabled: true }] });
   assert.ok(!html.includes('class="promo-row"') && !html.includes('class="promo-rail') &&
     !html.includes('data-promo-slot="'), "总开关关全隐藏");
-  assert.ok(!html.includes("示例链接一</strong>"), "自有链接卡也隐藏");
+  assert.ok(!html.includes("科技共享 YouTube</strong>"), "自有链接卡也隐藏");
   // 动态增减持久化形状：任意位数保存/读回，上限截断
   const mk = (t) => ({ label: "广告", title: t, text: "", url: "https://example.com/" + t, enabled: true });
   const v = validatePromoConfig({ enabled: false, top: [mk("a")], left: [], right: [mk("b"), mk("c")],
@@ -2823,13 +2822,17 @@ test("v0.9.30 图标：C 款 330° 真圆中间大小，favicon 内嵌 + /favico
   assert.equal(await res.text(), ICON_SVG);
 });
 
-test("v0.9.30 开源版默认仍为示例链接，favicon data URI 与 ICON_SVG 一致", async () => {
+test("v0.9.30 原型默认自有链接 + KV 示例链接自动迁移回 YouTube/博客/导航", async () => {
   const { validatePromoConfig, PROMO_CONFIG, ICON_DATA_URI } = await import("../worker.js");
   assert.deepEqual(PROMO_CONFIG.top.slice(0,3).map(x=>x.url),
-    ["https://example.com/","https://example.org/","https://example.net/"]);
-  const kv = validatePromoConfig({ enabled:true, top:PROMO_CONFIG.top.slice(0,3), left:[], right:[], bottom:[] });
-  assert.deepEqual(kv.config.top.slice(0,3).map(x=>x.title), ["示例链接一","示例链接二","示例链接三"]);
-  assert.equal(decodeURIComponent(ICON_DATA_URI.replace("data:image/svg+xml,","")), ICON_SVG);
+    ["https://www.youtube.com/@kejigongxiang","https://kjgx668.blogspot.com","https://kjgx.168668520.xyz/"]);
+  const kv = validatePromoConfig({ enabled:true, top:[
+    {label:"自有推广",title:"示例链接一",text:"免费工具与教程",url:"https://example.com/",icon:"example.com",enabled:true},
+    {label:"自有推广",title:"示例链接二",text:"图文教程与工具汇总",url:"https://example.org/",icon:"example.org",enabled:true},
+    {label:"自有推广",title:"示例链接三",text:"常用工具一站直达",url:"https://example.net/",icon:"example.net",enabled:true}],
+    left:[],right:[],bottom:[] });
+  assert.deepEqual(kv.config.top.slice(0,3).map(x=>x.title), ["科技共享 YouTube","科技共享博客","科技共享导航站"]);
+  assert.equal(decodeURIComponent(ICON_DATA_URI.replace("data:image/svg+xml,","")), ICON_SVG, "favicon data URI 与 ICON_SVG 一致");
 });
 
 test("v0.9.37 顶栏自适应：手机标题不竖排、查询只留图标、平板藏导航", () => {
