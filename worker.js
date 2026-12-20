@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.37";
+export const VERSION = "v0.9.39";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -1902,7 +1902,8 @@ export async function claimProxycheckSlot(env, now) {
   }
   if (memQuota.count >= cap) return false;
   memQuota.count += 1;
-  if (env && env.CACHE_KV) {
+  // v0.9.39 KV 写入节流（免费档 1000 put/天，站长收到超额邮件）：计数攒 20 次写一次
+  if (env && env.CACHE_KV && memQuota.count % 20 === 0) {
     try { await env.CACHE_KV.put("quota:" + day, String(memQuota.count), { expirationTtl: 172800 }); } catch { /* 忽略 */ }
   }
   return true;
@@ -1929,7 +1930,7 @@ export async function claimSourceSlot(env, name, capDefault, capEnvName, now) {
   }
   if (count >= cap) { memSourceQuota.set(key, count); return false; }
   count += 1; memSourceQuota.set(key, count);
-  if (env && env.CACHE_KV) {
+  if (env && env.CACHE_KV && count % 20 === 0) {
     try { await env.CACHE_KV.put("quota:" + key, String(count), { expirationTtl: 172800 }); } catch {}
   }
   return true;
@@ -2504,6 +2505,130 @@ export async function handleAdmin(request, env, url, clientIp) {
     { kvBound, base, saved: url.searchParams.get("saved") === "1" }));
 }
 
+// v0.9.38 内容页（站长确认方案）：4 页长尾词原创内容，底部链回检测工具，
+// 进 sitemap + 首页页脚内链；样式与主站一致，纯静态无脚本。
+const GUIDE_PAGES = {
+  "ip-purity": {
+    title: "什么是 IP 纯净度？风险百分比怎么看",
+    desc: "IP 纯净度就是这个 IP 被各大网站当成正常用户还是可疑流量的程度。讲清风险百分比怎么算、多少分算干净、为什么每家分数不一样。",
+    intro: "IP 纯净度，说白了就是这个 IP 在各大网站眼里干不干净。同一个 IP，纯净度高，注册账号、登录、看视频都顺；纯净度低，轻则弹验证码、要求绑手机，重则直接封号或拒绝访问。",
+    sections: [
+      ["风险百分比是怎么算的", "本站的口径是公开的：纯净度 = 100 − 风险百分比。风险来自一条条可查的证据：是不是代理或 VPN 出口、是不是机房 IP、进没进公开黑名单、ASN 类型对不对、定位几家源对不对得上。每扣一分都写明证据，未检测到的项目不扣分，也不装干净。"],
+      ["多少分算干净", "没有全网统一标准，只能给经验分档：风险 0–10% 基本是正常宽带出口；10–30% 有轻微标记，多数网站能正常用；30–60% 明显可疑，注册类操作容易被拦；60% 以上通常是公开代理、被滥用过的机房段，注册账号大概率过不了。"],
+      ["为什么每家网站分数不一样", "因为每家用的数据源和权重不同：有的只看黑名单，有的重代理标记，有的把机房 IP 一律判高风险。分数是参考，不是判决。真正决定账号命运的是目标网站自己的风控，它看的不只是 IP，还有设备、行为、注册资料。所以纯净度高只能说更稳，不能保证零风控。"],
+      ["纯净度低怎么办", "先看扣分明细是哪几项：进黑名单的换 IP 最直接；机房 IP 换住宅出口；代理标记重的换节点。换完重新测一次，确认风险降下来再注册，别拿一个高风险 IP 反复试，试多了账号和 IP 一起进小黑屋。"],
+    ],
+    faqs: [
+      ["纯净度 100 就一定能注册成功吗？", "不能保证。IP 只是风控的一项，设备指纹、手机号、行为节奏都算。纯净度高是把 IP 这一项做到最好，剩下的看操作。"],
+      ["家宽 IP 纯净度就一定高吗？", "不一定。住宅 IP 也可能被前任用户滥用进黑名单，或者被共享给很多人。本站实测过家宽出口风险分照样很高的情况，所以要测了才算。"],
+      ["多久测一次？", "换节点、换出口后测一次就行。IP 没变，分数短期内基本稳定。"],
+    ],
+  },
+  "residential-vs-datacenter": {
+    title: "住宅 IP 和机房 IP 有什么区别？怎么判定",
+    desc: "住宅 IP 来自家庭宽带，机房 IP 来自数据中心。讲清两者区别、本站怎么判定、注册账号为什么住宅更稳、家宽为什么不等于零风控。",
+    intro: "住宅 IP 是运营商分给家庭宽带的地址，背后是真人家庭网络；机房 IP 属于数据中心，背后是服务器。网站风控最爱查这一项：正常用户应该从家里上网，从机房批量来的访问，先怀疑一半。",
+    sections: [
+      ["怎么判定是住宅还是机房", "主要看三样：ASN 归属（运营商还是云厂商）、网段注册信息、以及多家数据源的标记投票。本站把住宅 ASN 库系统化维护，12 家定位源交叉核对，结论会写明依据，不是拍脑袋。"],
+      ["注册账号为什么住宅更稳", "注册是风控最严的环节。机房 IP 段常被批量注册滥用，整段信誉差，新账号一出生就被打标记；住宅 IP 混在真实用户里，信誉正常，通过率明显高。尤其是对 IP 敏感的服务，住宅出口是基本盘。"],
+      ["家宽不等于零风控", "这是最常见的误会。住宅 IP 如果被共享给很多人、被前任用户拿去刷过、进了黑名单，风险分照样高。判定看的是这个 IP 的实际信誉，不是它挂着住宅的名头。所以拿到家宽先测纯净度和黑名单，再决定用不用。"],
+      ["机房 IP 就完全不能用吗", "看用途。看视频、查资料、日常浏览，机房 IP 速度快、稳定，完全够用。只有注册账号、绑支付、过严格风控这类场景，才值得换住宅。"],
+    ],
+    faqs: [
+      ["怎么知道我现在的 IP 是住宅还是机房？", "打开本站首页自动测，主卡直接写明住宅或机房、ASN 和运营商。"],
+      ["住宅 IP 速度为什么慢？", "家宽上行带宽小，又经过转发，常态几十兆。注册和日常用够了，下载大文件别指望。"],
+      ["共享住宅 IP 安全吗？", "共享人数越多，信誉越容易被别人拖累。能独享就独享，共享的先测纯净度。"],
+    ],
+  },
+  "native-ip": {
+    title: "原生 IP 是什么？和广播 IP 怎么区别",
+    desc: "原生 IP 是注册地和实际使用地一致的 IP，广播 IP 是从别国调过来用的。讲清区别、怎么看、为什么解锁流媒体和注册账号都看这一项。",
+    intro: "原生 IP 指这个 IP 段注册在哪个国家，就在哪个国家使用，归属和实际位置对得上。广播 IP 是把 A 国注册的 IP 段拿到 B 国机房去用，查归属是 A 国，实际出口在 B 国。",
+    sections: [
+      ["为什么网站在意原生不原生", "流媒体和很多地区限定服务，判断你在哪不只看 IP 定位，还看 IP 段的注册国和历史。广播 IP 定位显示一个国家、注册信息是另一个国家，这种对不上正是代理的典型特征，容易被判定为绕区访问，片库缩水甚至直接拦截。"],
+      ["怎么看是不是原生", "对比三样：IP 段注册国家（RDAP 可查）、多家定位源给出的国家、实际出口位置。三者一致基本就是原生；注册国和定位国对不上，或者定位源互相打架，多半是广播或调度过的段。本站主卡会标注原生或广播，并写明依据。"],
+      ["原生就等于住宅吗", "不是一回事。原生说的是注册地和用地区一致，住宅说的是宽带还是机房。一个机房 IP 可以是原生的，一个住宅 IP 理论上也可能被调度。两个维度都好，才是真干净。"],
+      ["买节点时怎么避坑", "商家宣传原生住宅，别只听。拿到 IP 先测：定位、注册国、住宅判定、纯净度、黑名单五样对齐了再付钱。对不上就换，别将就。"],
+    ],
+    faqs: [
+      ["广播 IP 能用吗？", "日常浏览没问题，解锁流媒体和注册敏感账号容易翻车。看用途选。"],
+      ["定位显示的国家准吗？", "单家源经常错。本站 12 家源多数决，位置排第一优先，就是为了这个。"],
+      ["原生 IP 贵吗？", "通常比广播贵，因为资源少。贵不贵看测出来对不对得上。"],
+    ],
+  },
+  "ip-blacklist": {
+    title: "IP 进黑名单了怎么办？影响和解决办法",
+    desc: "IP 黑名单是公开的滥用记录库，进了会影响注册、发邮件和访问。讲清黑名单从哪来、怎么查、换 IP 和申诉哪个更划算。",
+    intro: "IP 黑名单是各家机构维护的公开名单，记录发过垃圾邮件、刷过接口、被举报过的 IP。进了名单不等于被全网封杀，但很多网站和邮箱服务会参考它，给你加验证、拦注册、把邮件扔进垃圾箱。",
+    sections: [
+      ["为什么会进黑名单", "常见原因：这个 IP 以前被别人拿去发垃圾邮件或批量注册；共享出口里有人滥用，连累整段；机房段被整段收录。你接手时它已经脏了，跟你本人没关系，但网站只认 IP 不认人。"],
+      ["怎么查进了几家", "本站并行查 25 家公开 DNS 黑名单，逐家列结果。进 1–2 家影响有限，进 5 家以上基本可以判定这个 IP 信誉很差，注册类操作别用它。"],
+      ["换 IP 还是申诉", "绝大多数情况换 IP 更划算：申诉要逐家提交、等审核，几天起步，还不保证过。换一个干净出口几分钟的事。只有固定 IP 不能换的场景（比如自家宽带、公司专线），才值得走申诉流程。"],
+      ["怎么避免再进", "别用同一个 IP 批量注册、刷接口、发群邮件；共享节点选人少的；重要账号固定用测过干净的出口，别频繁换来换去，频繁换 IP 本身也是风控信号。"],
+    ],
+    faqs: [
+      ["进黑名单会被封号吗？", "一般不会直接封号，但注册、登录验证会变严，邮件容易进垃圾箱。"],
+      ["黑名单会自动过期吗？", "多数名单有过期机制，停止滥用后几周到几个月自动移除，但没人保证时间。"],
+      ["查黑名单要付费吗？", "本站免费查 25 家公开名单，打开首页测完在黑名单一栏看逐家结果。"],
+    ],
+  },
+};
+function renderGuidePage(slug, canonicalBase) {
+  const g = GUIDE_PAGES[slug];
+  if (!g) return null;
+  const url = canonicalBase + "/guide/" + slug;
+  const others = Object.keys(GUIDE_PAGES).filter((k) => k !== slug)
+    .map((k) => '<a href="/guide/' + k + '">' + escHtml(GUIDE_PAGES[k].title.split("？")[0]) + "</a>").join(" · ");
+  const sections = g.sections.map(([h, p]) => "<h2>" + escHtml(h) + "</h2><p>" + escHtml(p) + "</p>").join("\n");
+  const faqs = g.faqs.map(([q, a]) => "<details><summary>" + escHtml(q) + "</summary><p>" + escHtml(a) + "</p></details>").join("\n");
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escHtml(g.title)} - IP纯净度检测</title>
+<meta name="description" content="${escHtml(g.desc)}">
+<link rel="canonical" href="${escHtml(url)}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="${escHtml(g.title)}">
+<meta property="og:description" content="${escHtml(g.desc)}">
+<meta property="og:url" content="${escHtml(url)}">
+<link rel="icon" type="image/svg+xml" href="${ICON_DATA_URI}">
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f4;color:#17222b;line-height:1.75}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+.card{background:#fff;border:1px solid #e2e8ee;border-radius:14px;padding:24px 22px}
+h1{font-size:24px;line-height:1.4;margin:0 0 14px}
+h2{font-size:18px;margin:26px 0 8px}
+p{margin:0 0 12px;font-size:15.5px}
+.intro{font-size:16.5px}
+.cta{display:block;text-align:center;background:#0f74c9;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:13px;margin:26px 0 6px}
+details{border-top:1px solid #e2e8ee;padding:10px 0}
+summary{font-weight:700;cursor:pointer}
+details p{margin-top:8px;color:#3d4a57}
+.foot{margin-top:22px;font-size:14px;color:#5b6b7a;text-align:center}
+.foot a{color:#0f74c9;text-decoration:none}
+.top{font-size:14px;margin-bottom:12px}
+.top a{color:#0f74c9;text-decoration:none;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><a href="/">← IP 纯净度检测</a></div>
+<article class="card">
+<h1>${escHtml(g.title)}</h1>
+<p class="intro">${escHtml(g.intro)}</p>
+${sections}
+<h2>常见问题</h2>
+${faqs}
+<a class="cta" href="/">免费测我的 IP 纯净度</a>
+</article>
+<div class="foot">继续看：${others}</div>
+</div>
+</body>
+</html>`;
+}
+
 export async function handleRequest(request, env, fetchFn) {
   const doFetch = fetchFn || fetch;
   const url = new URL(request.url);
@@ -2518,8 +2643,13 @@ export async function handleRequest(request, env, fetchFn) {
       { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
   }
   if (url.pathname === "/sitemap.xml") {
-    return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>' + canonicalBase + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n',
+    const guideUrls = Object.keys(GUIDE_PAGES).map((k) => "<url><loc>" + canonicalBase + "/guide/" + k + "</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>").join("\n");
+    return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>' + canonicalBase + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n' + guideUrls + '\n</urlset>\n',
       { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname.startsWith("/guide/")) {
+    const html = renderGuidePage(url.pathname.slice(7).replace(/\/+$/, ""), canonicalBase);
+    if (html) return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
   }
   if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico" || url.pathname === "/icon.svg") {
     return new Response(ICON_SVG, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
@@ -2655,7 +2785,8 @@ export async function handleRequest(request, env, fetchFn) {
     const key = slot + ":" + event;
     const next = (memPromoCounts.get(key) || 0) + 1;
     memPromoCounts.set(key, next);
-    if (env && env.CACHE_KV) {
+    // v0.9.39 节流：展示攒 50 次写一次，点击稀少且值钱照常写
+    if (env && env.CACHE_KV && (event === "click" || next % 50 === 0)) {
       try { await env.CACHE_KV.put("promo:" + key, String(next)); } catch { /* 忽略 */ }
     }
     return jsonResponse({ ok: true });
@@ -3910,6 +4041,7 @@ ${promoBottomHtml}
 <a href="https://kjgx668.blogspot.com" target="_blank" rel="noopener">📝 博客</a> ·
 <a href="https://kjgx.168668520.xyz/" target="_blank" rel="noopener">🧭 导航站</a>
 </div>
+<div style="margin-bottom:6px;font-size:13.5px">IP 知识：<a href="/guide/ip-purity">什么是 IP 纯净度</a> · <a href="/guide/residential-vs-datacenter">住宅与机房区别</a> · <a href="/guide/native-ip">原生 IP</a> · <a href="/guide/ip-blacklist">IP 黑名单怎么办</a></div>
 <details class="footer-sources"><summary>数据来源与署名（点开）</summary>数据来源：ipwhois.io / freeipapi.com / ipapi.is / IPQuery / GeoJS / iplocation.net / IP.SB / ip.guide / <a href="https://hackmyip.com" target="_blank" rel="noopener">HackMyIP</a> / <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>（CC BY 4.0）/ reallyfreegeoip / ip2c.org（定位/ASN，12 源并行多数决）· RDAP（注册国/网段）· Shodan InternetDB / RIPEstat / AlienVault OTX / BGPView / Team Cymru（公开扫描/路由/情报）· 公开 DNS 黑名单 25 家（SpamCop、UCEPROTECT、Mailspike、PSBL、s5h、DroneBL、Barracuda、GBUdb、blocklist.de、Anonmails、SORBS、SpamRATS、Hostkarma 等）· proxycheck.io / IPinfo / IPQualityScore / IPdata / IPGeolocation / AbstractAPI / IP2Location / IPure / CleanIP（配置密钥后启用多源交叉投票；IPinfo Lite 数据 CC BY-SA 4.0，署名 <a href="https://ipinfo.io" target="_blank" rel="noopener">IPinfo</a>）· Cloudflare 连接数据 · 地图 © OpenStreetMap contributors<br>
 评分防误判与数据源清单借鉴开源项目 <a href="https://github.com/yt1988/ip-quality-test" target="_blank" rel="noopener">ip-quality-test</a>（MIT，Copyright (c) 2026 yt1988）并翻转口径；非商用源 ip-api/AbuseIPDB/SANS 未采用 · IP 纯净度检测 ${VERSION} · 广告与评分独立</details>
 </footer>
