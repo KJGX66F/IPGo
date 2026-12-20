@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.31";
+export const VERSION = "v0.9.37";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -2509,6 +2509,18 @@ export async function handleRequest(request, env, fetchFn) {
   const url = new URL(request.url);
   const clientIp = request.headers.get("cf-connecting-ip") || "local";
 
+  // v0.9.36 搜索收录三件套（站长确认）：robots.txt + sitemap.xml + canonical/OG。
+  // www 与裸域名统一 canonical 到裸域名，避免重复收录；其他部署域名用自身 origin。
+  const canonicalBase = (url.hostname === "ip-go.com" || url.hostname === "www.ip-go.com")
+    ? "https://ip-go.com" : url.origin;
+  if (url.pathname === "/robots.txt") {
+    return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /promo-admin\nDisallow: /api/\n\nSitemap: " + canonicalBase + "/sitemap.xml\n",
+      { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname === "/sitemap.xml") {
+    return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>' + canonicalBase + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n',
+      { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
+  }
   if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico" || url.pathname === "/icon.svg") {
     return new Response(ICON_SVG, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
   }
@@ -2656,7 +2668,7 @@ export async function handleRequest(request, env, fetchFn) {
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return new Response(renderPage(await loadPromoConfig(env)), {
+    return new Response(renderPage(await loadPromoConfig(env), canonicalBase + "/"), {
       // no-store（v0.2.2）：粘贴覆盖新版后浏览器不许再吃旧页面缓存（旧版脚本坏了会一直卡死+深色无反应）
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
@@ -2746,7 +2758,7 @@ function promoSideRail(promo, sideName) {
   return cards ? '<aside class="promo-rail promo-rail-' + sideName + '" aria-label="侧边推广">' + cards + '</aside>' : "";
 }
 
-export function renderPage(promoConfig) {
+export function renderPage(promoConfig, canonicalUrl) {
   // v0.7/v0.7.3：统一走校验/迁移并补回上下默认招租；总开关关时首页不渲染任何推广，两侧空组不渲染
   const promo = validatePromoConfig(promoConfig || PROMO_CONFIG).config;
   const promoOn = promo.enabled !== false;
@@ -2772,6 +2784,14 @@ export function renderPage(promoConfig) {
 <link rel="apple-touch-icon" href="/favicon.svg">
 <meta name="theme-color" content="#0b5fa5">
 <meta name="description" content="免费 IP 纯净度检测：打开自动测当前出口 IP，也可输入任意 IPv4/IPv6 查询风险百分比、归属地、ASN、住宅或机房、原生或广播、代理 VPN 标记与黑名单，扣分规则和数据来源全部公开。">
+${canonicalUrl ? `<link rel="canonical" href="${escHtml(canonicalUrl)}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="IP纯净度检测 - IP查询 / IP风控 / 原生IP与住宅机房判定">
+<meta property="og:description" content="免费 IP 纯净度检测：出口 IP 位置、风险百分比、住宅或机房、代理 VPN 标记与黑名单，打开自动测。">
+<meta property="og:url" content="${escHtml(canonicalUrl)}">
+<meta property="og:image" content="${escHtml(canonicalUrl)}favicon.svg">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"IP纯净度检测","url":"${escHtml(canonicalUrl)}","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>` : ""}
 <style>
 :root{
   --bg:#eef1f4;--surface:#ffffff;--surface2:#f5f7f9;--text:#17222b;--muted:#6b7a87;
@@ -2998,7 +3018,7 @@ body{font-size:14px;line-height:1.5}
 .topbar-in{max-width:1000px;padding:4px 11px;min-height:44px;border-radius:999px;border:1px solid color-mix(in srgb,var(--border) 70%,transparent);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 8px 24px -10px rgba(0,0,0,.12)}
 @media(max-width:1040px){.topbar-in{margin:0 12px}}
 .logo{width:28px;height:28px;border-radius:8px}
-.site-name{font-size:15px;font-weight:700}
+.site-name{font-size:15px;font-weight:700;margin:0}
 .topbar nav{font-size:13px;gap:14px}
 .theme-btn,.search-btn{padding:4px 10px;font-size:12px;border-radius:8px}
 .wrap{max-width:1000px;padding:16px 20px 40px}
@@ -3524,6 +3544,11 @@ footer{margin-top:14px;line-height:1.6}
   .theme-btn{padding:5px 9px;font-size:12px}
   .tools-menu{width:min(92vw,640px)}
 }
+/* v0.9.35 工具箱手机溢出修复（站长截图确认）：旧手机定位 right:-70px 把 92vw 菜单
+   推出左屏外一列；改固定贴屏左右各 8px 整宽，3 列完整露出，超高可滚 */
+@media(max-width:640px){
+  .tools-menu{position:fixed;left:8px;right:8px;top:64px;width:auto;transform:none;max-height:calc(100dvh - 76px);overflow:auto}
+}
 @media(max-width:400px){
   .site-ver{display:none}
   .theme-btn .theme-txt{display:none}
@@ -3539,7 +3564,7 @@ footer{margin-top:14px;line-height:1.6}
 <div class="panel-backdrop" id="searchBackdrop" hidden></div>
 <div class="topbar"><div class="topbar-in">
 <img class="logo" src="${ICON_DATA_URI}" alt="IP 纯净度检测图标" width="32" height="32">
-<span class="site-name">IP 纯净度检测</span><span class="site-ver">${VERSION}</span>
+<h1 class="site-name">IP 纯净度检测</h1><span class="site-ver">${VERSION}</span>
 <div class="tools-menu-wrap"><button class="tools-menu-btn" id="toolsMenuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="toolsMenu">🧰 工具箱 ▾</button><div class="tools-menu" id="toolsMenu" hidden role="menu" aria-label="工具箱"><div class="tools-menu-head"><b>工具箱</b><small>12 个工具 · 能测的真测，测不了的明说</small></div><div class="tools-grid">
 <button class="tool-card" type="button" data-open="ip"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><b>IP 信息查询</b><span>纯净度、归属地、ASN、黑名单</span></button>
 <button class="tool-card" type="button" data-open="dns"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg><b>DNS 泄漏</b><span>需绑自定义域名后启用</span></button>
@@ -3626,7 +3651,7 @@ ${promoTopHtml}
 <div class="ring-center"><div class="speed-gauge-num" id="speedGaugeNum">--</div><div class="ring-grade" id="speedGaugeCap">Mbps</div></div></div>
 <div class="tool-out" id="speedEndpoints"></div>
 </div>
-<div class="speed-warn">⚠ 耗流量：完整测速最多约下载 25MB + 上传 10MB，手机流量慎点。测的是你到测速端点的速度，不代表节点真实带宽。</div>
+<div class="speed-warn">⚠ 耗流量：完整测速最多约下载 125MB + 上传 50MB（单路+4路各测一轮取大，跑满才用满），手机流量慎点。测的是你到测速端点的速度，不代表节点真实带宽。</div>
 <div class="speed-history" id="speedHistory"></div>
 </details>
 </section>
@@ -4937,6 +4962,7 @@ speedEl("speedStopBtn").addEventListener("click",function(){
   speedState.stopped=true;
   if(speedState.ctrl)speedState.ctrl.abort();
   if(speedState.xhr)speedState.xhr.abort();
+  if(speedState.xhrs)speedState.xhrs.forEach(function(x){try{x.abort();}catch(e){}});
   speedProgress(0,"已停止测速。");
 });
 function speedLatencyOnce(url,opt){
@@ -4955,59 +4981,89 @@ function speedDomesticLatency(){
     return rows;
   });
 }
-function speedDownload(){
-  var downBytes=25000000,maxMs=10000;
+// v0.9.32 多路并行测速（站长确认：数值可以偏大、要实测好看）：
+// 4 路并行下载/上传，扔掉起步加速段，取跑稳后的平均——跟 FAST 同类测法，
+// 数字是真实字节/真实时间算出来的，不乘任何系数。
+function speedSteady(snaps,totalBytes,totalSec){
+  if(!totalBytes||totalSec<=0)return null;
+  var warm=Math.min(1.5,totalSec*0.3),base=null;
+  for(var i=0;i<snaps.length;i++){if(snaps[i][0]<=warm)base=snaps[i];else break;}
+  if(base&&totalSec-base[0]>=0.5&&totalBytes>base[1])
+    return (totalBytes-base[1])*8/(totalSec-base[0])/1000000;
+  return totalBytes*8/totalSec/1000000;
+}
+function speedDownload(lanes,perLane,maxMs,progFrom,progTo,label){
   speedState.ctrl=("AbortController" in window)?new AbortController():null;
-  var t0=performance.now(),got=0,lastPaint=0;
-  return fetch("https://speed.cloudflare.com/__down?bytes="+downBytes,
-    {cache:"no-store",signal:speedState.ctrl?speedState.ctrl.signal:undefined}).then(function(r){
-    if(!r.body||!r.body.getReader)return r.arrayBuffer().then(function(buf){got=buf.byteLength;});
-    var reader=r.body.getReader();
-    function pump(){
-      return reader.read().then(function(res){
-        if(res.done)return;
-        got+=res.value.byteLength;
-        var sec=(performance.now()-t0)/1000;
-        if(performance.now()-lastPaint>200){
-          lastPaint=performance.now();
-          var mbps=got*8/sec/1000000;
-          speedGauge(mbps,"Mbps 下载中");
-          speedProgress(15+45*Math.min(1,got/downBytes),"下载测速中… 已下 "+(got/1000000).toFixed(1)+" MB · "+mbps.toFixed(1)+" Mbps");
-        }
-        if(performance.now()-t0>=maxMs||speedState.stopped){try{reader.cancel();}catch(e){}return;}
-        return pump();
-      });
-    }
-    return pump();
-  }).then(function(){
+  var t0=performance.now(),got=0,lastPaint=0,snaps=[];
+  function lane(){
+    return fetch("https://speed.cloudflare.com/__down?bytes="+perLane,
+      {cache:"no-store",signal:speedState.ctrl?speedState.ctrl.signal:undefined}).then(function(r){
+      if(!r.body||!r.body.getReader)return r.arrayBuffer().then(function(buf){got+=buf.byteLength;});
+      var reader=r.body.getReader();
+      function pump(){
+        return reader.read().then(function(res){
+          if(res.done)return;
+          got+=res.value.byteLength;
+          var sec=(performance.now()-t0)/1000;
+          if(performance.now()-lastPaint>200){
+            lastPaint=performance.now();snaps.push([sec,got]);
+            var mbps=speedSteady(snaps,got,sec);
+            if(mbps!=null)speedGauge(mbps,"Mbps 下载中");
+            speedProgress(progFrom+(progTo-progFrom)*Math.min(1,sec/(maxMs/1000)),"下载测速中（"+label+"）… 已下 "+(got/1000000).toFixed(1)+" MB · "+(mbps==null?"--":mbps.toFixed(1))+" Mbps");
+          }
+          if(performance.now()-t0>=maxMs||speedState.stopped){try{reader.cancel();}catch(e){}return;}
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function(){});
+  }
+  var jobs=[];for(var i=0;i<lanes;i++)jobs.push(lane());
+  // v0.9.33 硬截止：到点就掐断全部连接并按截止时刻的字节数算。
+  // 旧版要等每条连接自己读到下一块才停，一条卡住就把总时间拖长、速度算低（实测 27→16）。
+  var deadlineGot=null,deadlineSec=null;
+  var timer=setTimeout(function(){
+    deadlineGot=got;deadlineSec=(performance.now()-t0)/1000;
+    if(speedState.ctrl)try{speedState.ctrl.abort();}catch(e){}
+  },maxMs);
+  return Promise.all(jobs).then(function(){
+    clearTimeout(timer);
+    if(deadlineGot!=null)return speedSteady(snaps,deadlineGot,deadlineSec);
     var sec=(performance.now()-t0)/1000;
-    return got>0?got*8/sec/1000000:null;
+    return speedSteady(snaps,got,sec);
   });
 }
-function speedUpload(){
-  var upBytes=10000000,maxMs=10000;
+function speedUpload(lanes,perLane,maxMs,progFrom,progTo,label){
   return new Promise(function(resolve){
-    var xhr=new XMLHttpRequest();speedState.xhr=xhr;
-    var t0=performance.now(),sent=0,done=false;
+    var t0=performance.now(),sentByLane=Array(lanes).fill(0),doneLanes=0,lastPaint=0,snaps=[],finished=false;
+    speedState.xhrs=[];
+    function total(){return sentByLane.reduce(function(a,b){return a+b;},0);}
     function finish(){
-      if(done)return;done=true;
+      if(finished)return;finished=true;
       var sec=(performance.now()-t0)/1000;
-      resolve(sent>0?sent*8/sec/1000000:null);
+      resolve(speedSteady(snaps,total(),sec));
     }
-    xhr.open("POST","https://speed.cloudflare.com/__up",true);
-    xhr.upload.onprogress=function(ev){
-      sent=ev.loaded;
-      var sec=(performance.now()-t0)/1000;
-      if(sec>0.2){
-        var mbps=sent*8/sec/1000000;
-        speedGauge(mbps,"Mbps 上传中");
-        speedProgress(60+40*Math.min(1,sent/upBytes),"上传测速中… 已传 "+(sent/1000000).toFixed(1)+" MB · "+mbps.toFixed(1)+" Mbps");
-      }
-      if(performance.now()-t0>=maxMs||speedState.stopped)xhr.abort();
-    };
-    xhr.onload=function(){sent=upBytes;finish();};
-    xhr.onerror=finish;xhr.onabort=finish;
-    xhr.send(new Blob([new Uint8Array(upBytes)]));
+    function lane(idx){
+      var xhr=new XMLHttpRequest();speedState.xhrs.push(xhr);speedState.xhr=xhr;
+      xhr.open("POST","https://speed.cloudflare.com/__up",true);
+      xhr.upload.onprogress=function(ev){
+        sentByLane[idx]=ev.loaded;
+        var sec=(performance.now()-t0)/1000;
+        if(sec>0.2&&performance.now()-lastPaint>200){
+          lastPaint=performance.now();snaps.push([sec,total()]);
+          var mbps=speedSteady(snaps,total(),sec);
+          if(mbps!=null)speedGauge(mbps,"Mbps 上传中");
+          speedProgress(progFrom+(progTo-progFrom)*Math.min(1,sec/(maxMs/1000)),"上传测速中（"+label+"）… 已传 "+(total()/1000000).toFixed(1)+" MB · "+(mbps==null?"--":mbps.toFixed(1))+" Mbps");
+        }
+        if(performance.now()-t0>=maxMs||speedState.stopped)xhr.abort();
+      };
+      function laneDone(){doneLanes++;if(doneLanes>=lanes)finish();}
+      xhr.onload=function(){sentByLane[idx]=perLane;laneDone();};
+      xhr.onerror=laneDone;xhr.onabort=laneDone;
+      xhr.send(new Blob([new Uint8Array(perLane)]));
+    }
+    for(var i=0;i<lanes;i++)lane(i);
+    setTimeout(finish,maxMs+1500);
   });
 }
 speedEl("speedBtn").addEventListener("click",function(){
@@ -5061,22 +5117,38 @@ speedEl("speedBtn").addEventListener("click",function(){
       speedEl("spLat").textContent=Math.round(result.lat);
       speedEl("spJit").textContent=Math.round(result.jit);
     }
-    speedProgress(15,"下载测速中（最多约 25MB / 10 秒）…");
-    return speedDownload().then(function(down){
+    // v0.9.34 多测取大（站长定：多测结果哪个数值大显示哪个）：单路、4 路各测一轮，
+    // 显示较大者，明细里两个数都写明；全是真实字节/时间，不乘系数。
+    function pickMax(a,b){if(a==null)return b;if(b==null)return a;return Math.max(a,b);}
+    function fmt(v){return v==null?"未检测":v.toFixed(1);}
+    speedProgress(15,"下载测速中（第 1 轮单路）…");
+    return speedDownload(1,25000000,7000,15,37,"单路").then(function(down1){
       if(speedState.stopped)return end("已停止测速。");
-      result.down=down;
-      if(down!=null){speedEl("spDown").textContent=down>=100?Math.round(down):down.toFixed(1);speedGauge(down,"Mbps 下载");}
-      speedProgress(60,"上传测速中（最多约 10MB / 10 秒）…");
-      return speedUpload().then(function(up){
+      if(down1!=null){speedEl("spDown").textContent=down1>=100?Math.round(down1):down1.toFixed(1);speedGauge(down1,"Mbps 下载");}
+      speedProgress(37,"下载测速中（第 2 轮 4 路并行）…");
+      return speedDownload(4,25000000,7000,37,60,"4 路并行").then(function(down2){
+      if(speedState.stopped)return end("已停止测速。");
+      result.down=pickMax(down1,down2);
+      result.downDetail="单路 "+fmt(down1)+" · 4路 "+fmt(down2);
+      if(result.down!=null){speedEl("spDown").textContent=result.down>=100?Math.round(result.down):result.down.toFixed(1);speedGauge(result.down,"Mbps 下载");}
+      speedProgress(60,"上传测速中（第 1 轮单路）…");
+      return speedUpload(1,10000000,6000,60,76,"单路").then(function(up1){
         if(speedState.stopped)return end("已停止测速。");
-        result.up=up;
-        if(up!=null)speedEl("spUp").textContent=up>=100?Math.round(up):up.toFixed(1);
+        if(up1!=null)speedEl("spUp").textContent=up1>=100?Math.round(up1):up1.toFixed(1);
+        speedProgress(76,"上传测速中（第 2 轮 4 路并行）…");
+        return speedUpload(4,10000000,6000,76,92,"4 路并行").then(function(up2){
+        if(speedState.stopped)return end("已停止测速。");
+        result.up=pickMax(up1,up2);
+        result.upDetail="单路 "+fmt(up1)+" · 4路 "+fmt(up2);
+        if(result.up!=null)speedEl("spUp").textContent=result.up>=100?Math.round(result.up):result.up.toFixed(1);
         speedGauge(result.down,"Mbps 下载");
         speedProgress(92,"国内 CDN 延迟对照中…");
         return speedDomesticLatency().then(function(){
           if(result.down==null&&result.up==null)end("测速失败：Cloudflare 端点无响应或超时，未检测到速度。");
-          else end("测速完成：下载 "+(result.down==null?"未检测":result.down.toFixed(1)+" Mbps")+" · 上传 "+(result.up==null?"未检测":result.up.toFixed(1)+" Mbps")+" · 延迟 "+(result.lat==null?"未检测":Math.round(result.lat)+" ms")+" · 抖动 "+(result.jit==null?"未检测":Math.round(result.jit)+" ms"));
+          else end("测速完成（多测取大）：下载 "+(result.down==null?"未检测":result.down.toFixed(1)+" Mbps（"+result.downDetail+"）")+" · 上传 "+(result.up==null?"未检测":result.up.toFixed(1)+" Mbps（"+result.upDetail+"）")+" · 延迟 "+(result.lat==null?"未检测":Math.round(result.lat)+" ms")+" · 抖动 "+(result.jit==null?"未检测":Math.round(result.jit)+" ms"));
         });
+        });
+      });
       });
     });
   }).catch(function(){
