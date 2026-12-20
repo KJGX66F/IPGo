@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.39";
+export const VERSION = "v0.9.40";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -2629,6 +2629,84 @@ ${faqs}
 </html>`;
 }
 
+
+// v0.9.40 AdSense 申请前准备：发布商 ID 只从环境变量读，未配置不输出假 ID/假代码。
+export function adsensePublisherId(env) {
+  const raw = String((env && env.ADSENSE_PUBLISHER_ID) || "").trim();
+  const m = raw.match(/^(?:ca-)?(pub-\d{10,})$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+export function adsenseHeadHtml(env) {
+  const pub = adsensePublisherId(env);
+  if (!pub) return "";
+  let html = '<meta name="google-adsense-account" content="ca-' + pub + '">';
+  const token = String((env && env.ADSENSE_VERIFICATION_TOKEN) || "").trim();
+  if (/^[A-Za-z0-9_-]{8,}$/.test(token)) {
+    html += '\n<meta name="google-site-verification" content="' + escHtml(token) + '">';
+  }
+  return html;
+}
+function renderStaticPage(kind, canonicalBase) {
+  const isPrivacy = kind === "privacy";
+  const title = isPrivacy ? "隐私政策" : "关于本站";
+  const desc = isPrivacy
+    ? "IP 纯净度检测隐私政策：访客与查询 IP 的处理、第三方数据源、本地存储、WebRTC 与测速、推广计数及 Google AdSense 广告说明。"
+    : "关于 IP 纯净度检测：免费 IP 位置、纯净度、住宅或机房、原生或广播、代理 VPN 与黑名单检测，评分规则与数据来源公开。";
+  const body = isPrivacy ? `
+<p class="intro">本页说明本站处理哪些数据、为什么处理、会发送给谁。更新日期：2026-12-20。</p>
+<h2>访客 IP 与查询 IP</h2>
+<p>打开首页时，本站会读取 Cloudflare 连接提供的当前出口 IP 及大致位置、运营商信息，用于自动检测。你主动输入的 IP 或域名也会被处理：域名先经 DNS 解析为 IP，再查询该 IP 的位置、ASN、注册信息、代理/VPN/Tor 标记和黑名单状态。不要在查询框输入与检测无关的个人信息。</p>
+<h2>第三方 IP 数据源</h2>
+<p>为完成检测，查询 IP 会发送给第三方数据源，包括 ipwhois.io、freeipapi.com、ipapi.is、IPQuery、GeoJS、iplocation.net、IP.SB、ip.guide、HackMyIP/DB-IP、reallyfreegeoip、ip2c.org、Shodan InternetDB、RIPEstat、AlienVault OTX、BGPView、Team Cymru、RDAP 注册服务和公开 DNS 黑名单服务；站长配置密钥后，还可能包括 proxycheck.io、IPinfo、IPQualityScore、IPdata、IPGeolocation、AbstractAPI、IP2Location、IPure 或 CleanIP。各服务按其自身隐私政策处理请求。</p>
+<h2>浏览器直连检测</h2>
+<p>双出口、IPv6 出口、连通性、地区延迟等功能由你的浏览器直接请求公开回显服务、目标站点、OpenStreetMap 地图瓦片和 flagcdn 国旗图片；这些服务能看到对应连接的出口 IP。WebRTC 与时区检测在浏览器本地进行，候选地址只用于页面比对。测速由浏览器向 Cloudflare 测速端点下载和上传测试数据，并向国内 CDN 域名测延迟；测速会消耗流量，请在 Wi-Fi 下使用。</p>
+<h2>本地存储与缓存</h2>
+<p>查询历史、深色/亮色主题和上次测速结果保存在你浏览器本地存储中，可通过清理浏览器站点数据删除。本站服务器可能缓存 IP 检测报告约 24 小时（不完整结果缓存更短）以节省数据源额度。Cloudflare 作为托管与 CDN 服务商会按其政策记录必要的访问日志。</p>
+<h2>推广与广告</h2>
+<p>本站展示自有链接、招租推广位，未来可能接入 Google AdSense。推广展示与点击可能被本站聚合计数，用于了解广告位效果；计数不用于给 IP 评分，广告与评分相互独立。接入 AdSense 后，Google 及其合作伙伴可能使用 Cookie 或类似技术投放和衡量广告，包括基于你访问本站及其他网站的个性化广告。你可在 <a href="https://myadcenter.google.com/" target="_blank" rel="noopener">Google 广告中心</a> 管理个性化广告，也可查看 <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">Google 广告技术说明</a>，或在浏览器中限制、删除 Cookie。</p>
+<h2>数据出售与联系</h2>
+<p>本站不出售访客个人数据。如对隐私有疑问，请通过首页页脚公开的站长渠道联系，并说明问题页面与时间；不要发送密码、密钥或身份证件。</p>`
+  : `
+<p class="intro">IP 纯净度检测是一个免费工具：打开页面自动测当前出口 IP，也可查询任意 IPv4、IPv6 或域名。</p>
+<h2>本站测什么</h2>
+<p>检测包括 IP 位置、纯净度与风险百分比、住宅或机房、原生或广播、代理/VPN/Tor 标记、公开黑名单、ASN 与运营商、双出口和 IPv6 出口，并提供网站测速、WebRTC 泄漏、WHOIS 等工具。位置优先：多家定位源并行核对并显示一致程度；查不到的项目如实标注“未检测”，不把未知显示成干净。</p>
+<h2>评分口径</h2>
+<p>纯净度 = 100 − 风险百分比。扣分来自可查证据，例如代理或 VPN 标记、机房属性、黑名单命中和定位分歧；页面会列出扣分明细、数据来源与置信度。分数是本站口径，不代表任何平台的封号概率，家宽也不等于零风控。</p>
+<h2>广告与独立性</h2>
+<p>本站可能展示自有推广、招租广告位，未来可能接入 Google AdSense。广告不影响任何 IP 的评分与结论，推广链接与检测结果相互独立。</p>
+<h2>联系与反馈</h2>
+<p>发现定位或判定错误，请通过首页页脚公开的站长渠道反馈，并附上被测 IP、本站截图和对照结果，方便复核数据源。不要发送密码、密钥、完整订阅链接或身份证件。隐私细节见 <a href="/privacy">隐私政策</a>。</p>`;
+  const url = canonicalBase + "/" + kind;
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} - IP纯净度检测</title>
+<meta name="description" content="${escHtml(desc)}">
+<link rel="canonical" href="${escHtml(url)}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${title} - IP纯净度检测">
+<meta property="og:description" content="${escHtml(desc)}">
+<meta property="og:url" content="${escHtml(url)}">
+<link rel="icon" type="image/svg+xml" href="${ICON_DATA_URI}">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f4;color:#17222b;line-height:1.75}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}.card{background:#fff;border:1px solid #e2e8ee;border-radius:14px;padding:24px 22px;overflow-wrap:anywhere}
+h1{font-size:24px;line-height:1.4;margin:0 0 14px}h2{font-size:18px;margin:26px 0 8px}p{margin:0 0 12px;font-size:15.5px}.intro{font-size:16.5px}
+a{color:#0f74c9}.cta{display:block;text-align:center;background:#0f74c9;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:13px;margin:26px 0 6px}
+.foot{margin-top:22px;font-size:14px;color:#5b6b7a;text-align:center;line-height:2}.foot a{text-decoration:none}.top{font-size:14px;margin-bottom:12px}.top a{text-decoration:none;font-weight:700}
+@media(max-width:560px){.wrap{padding:14px 10px 36px}.card{padding:20px 16px}h1{font-size:21px}p{font-size:15px}}
+</style>
+</head>
+<body><div class="wrap">
+<div class="top"><a href="/">← IP 纯净度检测</a></div>
+<main class="card"><h1>${title}</h1>${body}
+<a class="cta" href="/">免费测我的 IP 纯净度</a></main>
+<div class="foot"><a href="/">首页</a> · <a href="/about">关于本站</a> · <a href="/privacy">隐私政策</a> · <a href="/guide/ip-purity">IP 知识</a></div>
+</div></body></html>`;
+}
+
 export async function handleRequest(request, env, fetchFn) {
   const doFetch = fetchFn || fetch;
   const url = new URL(request.url);
@@ -2636,16 +2714,26 @@ export async function handleRequest(request, env, fetchFn) {
 
   // v0.9.36 搜索收录三件套（站长确认）：robots.txt + sitemap.xml + canonical/OG。
   // www 与裸域名统一 canonical 到裸域名，避免重复收录；其他部署域名用自身 origin。
-  const canonicalBase = (url.hostname === "ip-go.com" || url.hostname === "www.ip-go.com")
-    ? "https://ip-go.com" : url.origin;
+  const canonicalBase = url.origin;
   if (url.pathname === "/robots.txt") {
-    return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /promo-admin\nDisallow: /api/\n\nSitemap: " + canonicalBase + "/sitemap.xml\n",
+    return new Response("User-agent: Mediapartners-Google\nAllow: /\n\nUser-agent: Google-Display-Ads-Bot\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /promo-admin\nDisallow: /api/\n\nSitemap: " + canonicalBase + "/sitemap.xml\n",
       { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
   }
   if (url.pathname === "/sitemap.xml") {
     const guideUrls = Object.keys(GUIDE_PAGES).map((k) => "<url><loc>" + canonicalBase + "/guide/" + k + "</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>").join("\n");
-    return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>' + canonicalBase + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n' + guideUrls + '\n</urlset>\n',
+    const staticUrls = ["/about", "/privacy"].map((path) => "<url><loc>" + canonicalBase + path + "</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>").join("\n");
+    return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>' + canonicalBase + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n' + guideUrls + '\n' + staticUrls + '\n</urlset>\n',
       { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname === "/privacy" || url.pathname === "/about") {
+    return new Response(renderStaticPage(url.pathname.slice(1), canonicalBase),
+      { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  }
+  if (url.pathname === "/ads.txt") {
+    const pub = adsensePublisherId(env);
+    if (!pub) return new Response("ads.txt not configured\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    return new Response("google.com, " + pub + ", DIRECT, f08c47fec0942fa0\n",
+      { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
   }
   if (url.pathname.startsWith("/guide/")) {
     const html = renderGuidePage(url.pathname.slice(7).replace(/\/+$/, ""), canonicalBase);
@@ -2799,7 +2887,7 @@ export async function handleRequest(request, env, fetchFn) {
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    return new Response(renderPage(await loadPromoConfig(env), canonicalBase + "/"), {
+    return new Response(renderPage(await loadPromoConfig(env), canonicalBase + "/", env), {
       // no-store（v0.2.2）：粘贴覆盖新版后浏览器不许再吃旧页面缓存（旧版脚本坏了会一直卡死+深色无反应）
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
@@ -2889,7 +2977,7 @@ function promoSideRail(promo, sideName) {
   return cards ? '<aside class="promo-rail promo-rail-' + sideName + '" aria-label="侧边推广">' + cards + '</aside>' : "";
 }
 
-export function renderPage(promoConfig, canonicalUrl) {
+export function renderPage(promoConfig, canonicalUrl, env) {
   // v0.7/v0.7.3：统一走校验/迁移并补回上下默认招租；总开关关时首页不渲染任何推广，两侧空组不渲染
   const promo = validatePromoConfig(promoConfig || PROMO_CONFIG).config;
   const promoOn = promo.enabled !== false;
@@ -2914,6 +3002,7 @@ export function renderPage(promoConfig, canonicalUrl) {
 <link rel="icon" type="image/svg+xml" href="${ICON_DATA_URI}">
 <link rel="apple-touch-icon" href="/favicon.svg">
 <meta name="theme-color" content="#0b5fa5">
+${adsenseHeadHtml(env)}
 <meta name="description" content="免费 IP 纯净度检测：打开自动测当前出口 IP，也可输入任意 IPv4/IPv6 查询风险百分比、归属地、ASN、住宅或机房、原生或广播、代理 VPN 标记与黑名单，扣分规则和数据来源全部公开。">
 ${canonicalUrl ? `<link rel="canonical" href="${escHtml(canonicalUrl)}">
 <meta property="og:type" content="website">
@@ -3710,7 +3799,7 @@ footer{margin-top:14px;line-height:1.6}
 <button class="tool-card" type="button" data-open="env"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-5"/><circle cx="12" cy="12" r="9"/></svg><b>环境一致性</b><span>时区/语言与 IP 是否对得上</span></button>
 <button class="tool-card" type="button" data-open="status"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-8M22 19H2"/></svg><b>服务状态</b><span>各家官方状态页聚合</span></button>
 </div></div></div>
-<nav><a href="#result" data-nav="result">检测结果</a><a href="#tool=rules" data-open="rules">评分规则</a><a href="#tool=faq" data-open="faq">常见问题</a><a href="#tool=privacy" data-open="privacy">隐私</a></nav>
+<nav><a href="#result" data-nav="result">检测结果</a><a href="#tool=rules" data-open="rules">评分规则</a><a href="#tool=faq" data-open="faq">常见问题</a><a href="/privacy">隐私</a><a href="/about">关于</a></nav>
 <button class="search-btn" id="topSearchBtn" type="button" aria-label="查询 IP" title="查询 IP"><span class="search-ico" aria-hidden="true">🔍</span><span class="search-txt">查询 IP</span><kbd>Ctrl K</kbd></button>
 <button class="theme-btn" id="themeBtn" type="button" aria-pressed="false" title="切换深色模式" aria-label="切换深色模式"><span class="theme-ico" aria-hidden="true">🌙</span><span class="theme-txt">深色</span></button>
 </div></div>
@@ -4041,6 +4130,7 @@ ${promoBottomHtml}
 <a href="https://kjgx668.blogspot.com" target="_blank" rel="noopener">📝 博客</a> ·
 <a href="https://kjgx.168668520.xyz/" target="_blank" rel="noopener">🧭 导航站</a>
 </div>
+<div style="margin-bottom:6px;font-size:13.5px"><a href="/about">关于本站</a> · <a href="/privacy">隐私政策</a></div>
 <div style="margin-bottom:6px;font-size:13.5px">IP 知识：<a href="/guide/ip-purity">什么是 IP 纯净度</a> · <a href="/guide/residential-vs-datacenter">住宅与机房区别</a> · <a href="/guide/native-ip">原生 IP</a> · <a href="/guide/ip-blacklist">IP 黑名单怎么办</a></div>
 <details class="footer-sources"><summary>数据来源与署名（点开）</summary>数据来源：ipwhois.io / freeipapi.com / ipapi.is / IPQuery / GeoJS / iplocation.net / IP.SB / ip.guide / <a href="https://hackmyip.com" target="_blank" rel="noopener">HackMyIP</a> / <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>（CC BY 4.0）/ reallyfreegeoip / ip2c.org（定位/ASN，12 源并行多数决）· RDAP（注册国/网段）· Shodan InternetDB / RIPEstat / AlienVault OTX / BGPView / Team Cymru（公开扫描/路由/情报）· 公开 DNS 黑名单 25 家（SpamCop、UCEPROTECT、Mailspike、PSBL、s5h、DroneBL、Barracuda、GBUdb、blocklist.de、Anonmails、SORBS、SpamRATS、Hostkarma 等）· proxycheck.io / IPinfo / IPQualityScore / IPdata / IPGeolocation / AbstractAPI / IP2Location / IPure / CleanIP（配置密钥后启用多源交叉投票；IPinfo Lite 数据 CC BY-SA 4.0，署名 <a href="https://ipinfo.io" target="_blank" rel="noopener">IPinfo</a>）· Cloudflare 连接数据 · 地图 © OpenStreetMap contributors<br>
 评分防误判与数据源清单借鉴开源项目 <a href="https://github.com/yt1988/ip-quality-test" target="_blank" rel="noopener">ip-quality-test</a>（MIT，Copyright (c) 2026 yt1988）并翻转口径；非商用源 ip-api/AbuseIPDB/SANS 未采用 · IP 纯净度检测 ${VERSION} · 广告与评分独立</details>
