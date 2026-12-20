@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.40";
+export const VERSION = "v0.9.41";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -2720,8 +2720,11 @@ const SPONSOR_SUPPORTERS = [
 ];
 function renderSponsorPage(canonicalBase) {
   const url = canonicalBase + "/sponsor";
-  const list = SPONSOR_SUPPORTERS.map((x) =>
-    "<li><b>" + escHtml(x.name) + "</b> · " + x.amount + " USDT" + (x.note ? " · " + escHtml(x.note) : "") + "</li>").join("");
+  const colors = ["#7c3aed", "#0891b2", "#ea580c", "#16a34a", "#db2777", "#2563eb"];
+  const list = SPONSOR_SUPPORTERS.map((x, i) => {
+    const initial = escHtml(String(x.name || "?").replace(/^示例 · /, "").slice(0, 1) || "?");
+    return '<div class="supporter"><div class="avatar" style="background:' + colors[i % colors.length] + '">' + initial + '</div><div><div class="s-name">' + escHtml(x.name) + '</div><div class="s-note">' + escHtml(x.note || "感谢支持") + '</div></div><span class="amount">' + x.amount + ' USDT</span></div>';
+  }).join("");
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2729,23 +2732,48 @@ function renderSponsorPage(canonicalBase) {
 <meta name="description" content="IP纯净度检测免费使用，欢迎 USDT TRC20 赞助支持，续域名维护工具。">
 <link rel="canonical" href="${escHtml(url)}">
 <link rel="icon" type="image/svg+xml" href="${ICON_DATA_URI}">
-<style>body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f4;color:#17222b;line-height:1.75}
-.wrap{max-width:640px;margin:0 auto;padding:20px 16px 48px}.card{background:#fff;border:1px solid #e2e8ee;border-radius:14px;padding:24px 22px;text-align:center}
-h1{font-size:23px;margin:0 0 12px}p{font-size:15.5px}.addr{word-break:break-all;background:#f3f6f9;border-radius:10px;padding:12px;font-family:monospace;font-size:14px}
-button{background:#0f74c9;color:#fff;border:0;border-radius:999px;padding:11px 26px;font-weight:700;cursor:pointer}
-ul{text-align:left;line-height:2}.top{font-size:14px;margin-bottom:12px}.top a{color:#0f74c9;text-decoration:none;font-weight:700}
-.warn{color:#b3261e;font-weight:700}</style></head><body><div class="wrap">
-<div class="top"><a href="/">← IP 纯净度检测</a></div>
-<div class="card"><h1>赞助支持</h1>
-<p>本站免费使用，域名和维护靠自己掏。觉得有用，欢迎请我喝杯咖啡，支持用来续域名、维护工具、继续做教程。</p>
-<img alt="USDT TRC20 二维码" width="220" height="220" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${SPONSOR_USDT_ADDRESS}">
-<p class="warn">只支持 TRC20 网络，最小 1 USDT，转错链找不回来</p>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef2f6;color:#17222b}
+.wrap{max-width:1060px;margin:0 auto;padding:28px 20px 56px}
+.hero{background:linear-gradient(125deg,#10222f,#173a4d 55%,#0e5d8f);color:#fff;border-radius:20px;padding:34px 40px;display:flex;justify-content:space-between;align-items:center;gap:24px;box-shadow:0 14px 36px rgba(16,34,47,.22)}
+.hero h1{margin:0;font-size:34px;letter-spacing:.5px}.hero p{margin:10px 0 0;font-size:16px;opacity:.88;max-width:620px;line-height:1.7}
+.back{flex:none;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.55);padding:10px 20px;border-radius:999px;font-weight:700;font-size:14px;background:rgba(255,255,255,.08)}
+.grid{display:grid;grid-template-columns:1.08fr .92fr;gap:20px;margin-top:20px;align-items:start}
+.card{background:#fff;border:1px solid #e2e8ee;border-radius:18px;padding:28px;box-shadow:0 6px 20px rgba(23,34,43,.06)}
+.card h2{margin:0 0 14px;font-size:20px}.card p{font-size:15px;line-height:1.8;color:#42505c;margin:0 0 12px}
+.why{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 4px}
+.why div{background:#f3f7fb;border:1px solid #e2ecf5;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6}
+.why b{display:block;font-size:15px;margin-bottom:4px}
+.supporter{display:flex;align-items:center;gap:14px;padding:13px 4px;border-bottom:1px solid #eef2f6}
+.supporter:last-child{border-bottom:0}
+.avatar{width:42px;height:42px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:16px}
+.s-name{font-weight:700;font-size:15px}.s-note{font-size:13px;color:#7a8794;margin-top:2px}
+.amount{margin-left:auto;flex:none;background:#fff4e0;color:#9a6200;border:1px solid #ffd88a;font-weight:800;font-size:13px;padding:5px 12px;border-radius:999px}
+.tiers{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:18px}
+.tier{border:2px solid #e2e8ee;background:#f8fafc;border-radius:14px;padding:14px 0;text-align:center;cursor:pointer;font-family:inherit;color:inherit}
+.tier b{font-size:22px;display:block}.tier span{font-size:12px;color:#7a8794}
+.tier.hot{border-color:#f59e0b;background:#fff8ec}
+.qr{text-align:center}.qr img{width:220px;height:220px;border:1px solid #e2e8ee;border-radius:16px;padding:10px;background:#fff}
+.warn{margin:16px 0;background:#fdecea;border:1px solid #f5c6c2;color:#b3261e;font-weight:700;text-align:center;border-radius:12px;padding:11px 14px;font-size:14px}
+.addr{word-break:break-all;background:#f3f6f9;border:1px dashed #c3d2df;border-radius:12px;padding:13px 16px;font-family:ui-monospace,monospace;font-size:14px;text-align:center}
+.copy{width:100%;margin-top:12px;background:#0f74c9;color:#fff;border:0;border-radius:999px;padding:14px;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
+.foot{text-align:center;color:#7a8794;font-size:13.5px;margin-top:22px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.hero{padding:26px 22px;flex-direction:column;align-items:flex-start}.hero h1{font-size:27px}.why{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<div class="hero"><div><h1>☕ 赞助支持</h1><p>本站免费使用，域名和维护靠自己掏。觉得有用，欢迎请我喝杯咖啡，支持用来续域名、维护工具、继续做教程。</p></div><a class="back" href="/">← 返回检测</a></div>
+<div class="grid">
+<section class="card"><h2>为什么赞助</h2><p>IP 纯净度检测、网站测速、黑名单和解锁检测都免费开放，没有注册、没有付费墙。</p>
+<div class="why"><div><b>🌐 续域名</b>ip-go.com 每年续费，保住这个好记的地址。</div><div><b>🛠 维护工具</b>数据源、黑名单和定位源持续更新校准。</div><div><b>🎬 继续做教程</b>科技共享免费节点和工具教程不停更。</div><div><b>❤️ 关注也是支持</b>订阅 YouTube 科技共享，同样感谢。</div></div>
+<h2 style="margin-top:24px">近期支持者</h2>${list}</section>
+<section class="card"><h2>选择金额</h2>
+<div class="tiers"><button class="tier" type="button"><b>5</b><span>USDT · 一杯咖啡</span></button><button class="tier hot" type="button"><b>10</b><span>USDT · 最受欢迎</span></button><button class="tier" type="button"><b>20</b><span>USDT · 大力支持</span></button></div>
+<div class="qr"><img alt="USDT TRC20 二维码" width="220" height="220" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${SPONSOR_USDT_ADDRESS}"></div>
+<div class="warn">⚠ 只支持 TRC20 网络，最小 1 USDT，转错链找不回来</div>
 <div class="addr" id="addr">${SPONSOR_USDT_ADDRESS}</div>
-<p><button onclick="navigator.clipboard.writeText(document.getElementById('addr').textContent).then(()=>this.textContent='已复制')">复制地址</button></p>
-<p>金额随意，5 / 10 / 20 USDT 都感谢。</p>
-<h2 style="font-size:18px;text-align:left">近期支持者</h2><ul>${list}</ul>
-<p style="color:#5b6b7a;font-size:14px">真支持到账后名单换成真实记录。关注 YouTube 科技共享也是支持。</p>
-</div></div></body></html>`;
+<button class="copy" type="button" onclick="navigator.clipboard.writeText(document.getElementById('addr').textContent).then(()=>this.textContent='✓ 已复制地址')">复制地址</button>
+<p style="text-align:center;margin-top:14px">金额随意，扫码或复制地址转账都可以。</p>
+</section></div>
+<div class="foot">真支持到账后名单换成真实记录 · 关注 YouTube 科技共享也是支持</div>
+</div><script>document.querySelectorAll(".tier").forEach(function(t){t.addEventListener("click",function(){document.querySelectorAll(".tier").forEach(function(x){x.classList.remove("hot")});t.classList.add("hot")})});</script></body></html>`;
 }
 
 export async function handleRequest(request, env, fetchFn) {
@@ -3111,6 +3139,14 @@ form.search button:hover{background:#6d28d9}
 .detecting-row[hidden]{display:none}
 .detecting-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--accent);animation:detecting-pulse 1s ease-in-out infinite}
 @keyframes detecting-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+.query-progress{margin-top:14px}
+.query-progress[hidden]{display:none}
+.query-progress-track{height:8px;border-radius:999px;background:var(--surface2);border:1px solid var(--border);overflow:hidden}
+.query-progress-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#7c3aed,#06b6d4);transition:width .45s ease}
+.query-progress-text{margin-top:8px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.query-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid var(--border);border-top-color:#7c3aed;animation:query-spin .7s linear infinite}
+@keyframes query-spin{to{transform:rotate(360deg)}}
+form.search button:disabled{opacity:.65;cursor:wait}
 .dash-head{display:flex;align-items:center;gap:10px;margin:20px 2px 10px}
 .dash-head h2{margin:0;font-size:18px}
 .dash-head small{color:var(--muted);font-size:13px}
@@ -3858,8 +3894,9 @@ ${promoTopHtml}
 <h2>查询 IP / 域名</h2>
 <form class="search" id="searchForm">
 <input id="ipInput" placeholder="输入 IPv4 或 IPv6 地址，或域名" aria-label="IP 地址或域名" autocomplete="off">
-<button type="submit">查询</button>
+<button type="submit" id="queryBtn">查询</button>
 </form>
+<div class="query-progress" id="queryProgress" hidden role="status" aria-live="polite"><div class="query-progress-track"><div class="query-progress-fill" id="queryProgressFill"></div></div><div class="query-progress-text"><span class="query-spinner" aria-hidden="true"></span><span id="queryProgressText">正在查询…</span></div></div>
 <div class="search-row">
 <button class="me-btn" id="meBtn" type="button">检测我当前的出口 IP</button>
 <span class="status" id="status">正在自动检测你当前的出口 IP…</span>
@@ -5565,8 +5602,8 @@ function renderHistory(h){
   document.querySelectorAll("[data-hist]").forEach(function(b){
     b.addEventListener("click",function(){
       document.getElementById("ipInput").value=b.getAttribute("data-hist");
-      closeSearch();
-      query(b.getAttribute("data-hist"));
+      startQueryProgress(b.getAttribute("data-hist"));
+      query(b.getAttribute("data-hist"),false,{keepModal:true});
     });
   });
 }
@@ -5612,7 +5649,35 @@ function setDetecting(on,text){
 }
 // v0.9.24 不再用 IPv6 回显决定主卡：回显域名可能被智能分流到另一节点（香港），
 // 主卡恒查服务器直连 IP（不带 ip 参数），与竞品口径一致；回显只作分流对照。
-function query(ip,fresh){
+var __queryProgressTimer=null;
+function startQueryProgress(label){
+  var box=document.getElementById("queryProgress"),fill=document.getElementById("queryProgressFill"),txt=document.getElementById("queryProgressText"),btn=document.getElementById("queryBtn"),inp=document.getElementById("ipInput");
+  if(box)box.hidden=false;
+  if(btn){btn.disabled=true;btn.textContent="查询中…";}
+  if(inp)inp.disabled=true;
+  var t0=Date.now();
+  var stages=[[0,12,"正在连接数据源，查询 "+label+" …"],[1200,38,"多源定位核对中…"],[3000,62,"代理 / VPN / 黑名单检测中…"],[5500,82,"汇总评分中，快好了…"],[9000,92,"数据源响应较慢，还在等结果…"]];
+  function paint(){
+    var el=Date.now()-t0,cur=stages[0];
+    stages.forEach(function(st){if(el>=st[0])cur=st;});
+    if(fill)fill.style.width=cur[1]+"%";
+    if(txt)txt.textContent=cur[2]+"（已等待 "+Math.max(1,Math.round(el/1000))+" 秒）";
+  }
+  paint();
+  if(__queryProgressTimer)clearInterval(__queryProgressTimer);
+  __queryProgressTimer=setInterval(paint,500);
+}
+function stopQueryProgress(ok,msg){
+  if(__queryProgressTimer){clearInterval(__queryProgressTimer);__queryProgressTimer=null;}
+  var box=document.getElementById("queryProgress"),fill=document.getElementById("queryProgressFill"),txt=document.getElementById("queryProgressText"),btn=document.getElementById("queryBtn"),inp=document.getElementById("ipInput");
+  if(fill)fill.style.width=ok?"100%":"0";
+  if(txt)txt.textContent=msg||(ok?"查询完成":"查询失败");
+  if(btn){btn.disabled=false;btn.textContent="查询";}
+  if(inp)inp.disabled=false;
+  if(ok)setTimeout(function(){if(box)box.hidden=true;},450);
+}
+function query(ip,fresh,opts){
+  opts=opts||{};
   lastQueryIp=ip||"";
   var gen=++__queryGen;
   if(!ip||fresh)resetMainCards(); // 自动检测/重新检测不用缓存旧出口
@@ -5659,9 +5724,10 @@ function query(ip,fresh){
     if(o.timer)clearTimeout(o.timer);
     setDetecting(false);
     var r=o.r;
-    if(!r.ok){statusEl.textContent="检测失败";showError(r.error||"检测失败，请检查 IP 或域名格式后重试");return;}
+    if(!r.ok){statusEl.textContent="检测失败";if(opts.keepModal)stopQueryProgress(false,"查询失败，请检查输入后重试");showError(r.error||"检测失败，请检查 IP 或域名格式后重试");return;}
     statusEl.textContent=r.domain?"已查询 "+r.domain+" → "+maskIp(r.ip):ip?"已查询 "+maskIp(r.ip):"这是你当前的出口 IP";
     render(r);
+    if(opts.keepModal){stopQueryProgress(true,"查询完成");setTimeout(closeSearch,480);}
     if(o.target.auto){
       var es=document.getElementById("exitSrc");
       if(es)es.textContent="服务器直连 IP（Cloudflare 连接数据）";
@@ -5674,13 +5740,14 @@ function query(ip,fresh){
     if(gen!==__queryGen)return;
     setDetecting(false);
     statusEl.textContent="检测失败";
+    if(opts.keepModal)stopQueryProgress(false,e&&e.__timedOut?"查询超时，请稍后重试":"查询失败，请稍后重试");
     showError(e&&e.__timedOut?"检测超时（15 秒）：数据源响应太慢，请稍后点「检测我当前的出口 IP」或重新输入 IP 再试。":"网络请求失败，请稍后再试。");
   });
 }
 document.getElementById("searchForm").addEventListener("submit",function(ev){
   ev.preventDefault();
   var v=document.getElementById("ipInput").value.trim();
-  if(v){closeSearch();query(v);}else showError("请先输入要查询的 IPv4、IPv6 地址或域名。");
+  if(v){startQueryProgress(v);query(v,false,{keepModal:true});}else{startQueryProgress("");stopQueryProgress(false,"请先输入要查询的 IPv4、IPv6 地址或域名。");}
 });
 // v0.5.5 搜索弹窗：页面不再常驻大搜索框，顶栏按钮/Ctrl K/芯片/工具卡打开弹窗
 function openSearch(){
@@ -5718,8 +5785,8 @@ if(document.addEventListener)document.addEventListener("keydown",function(ev){
 });
 document.getElementById("meBtn").addEventListener("click",function(){
   document.getElementById("ipInput").value="";
-  closeSearch();
-  query("");
+  startQueryProgress("当前出口 IP");
+  query("",false,{keepModal:true});
 });
 document.getElementById("refreshBtn").addEventListener("click",function(){
   window.__forceEcho=true; // v0.7.6 重新检测强制全部回显重问、国内评分重查，不用旧结果
