@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.41";
+export const VERSION = "v0.9.41.1";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -3316,6 +3316,10 @@ footer{font-size:13px;color:var(--muted);text-align:center;margin-top:26px;line-
 html[data-theme="dark"]{--bg:#0a0a0a;--surface:#171717;--surface2:#1f1f1f;--text:#fafafa;--muted:#a3a3a3;--border:#2a2a2a;--shadow:none}
 body{font-size:14px;line-height:1.5}
 .topbar{background:transparent;border-bottom:0;top:8px}
+/* v0.9.41.1 顶栏跟随不遮挡（站长选A）：整条毛玻璃渐变底+跳转预留顶栏高度 */
+html{scroll-padding-top:76px}
+section[id],#result{scroll-margin-top:76px}
+.topbar{top:0;padding:8px 0 10px;background:linear-gradient(var(--bg) 72%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .topbar-in{max-width:1000px;padding:4px 11px;min-height:44px;border-radius:999px;border:1px solid color-mix(in srgb,var(--border) 70%,transparent);background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 8px 24px -10px rgba(0,0,0,.12)}
 @media(max-width:1040px){.topbar-in{margin:0 12px}}
 .logo{width:28px;height:28px;border-radius:8px}
@@ -5727,7 +5731,7 @@ function query(ip,fresh,opts){
     if(!r.ok){statusEl.textContent="检测失败";if(opts.keepModal)stopQueryProgress(false,"查询失败，请检查输入后重试");showError(r.error||"检测失败，请检查 IP 或域名格式后重试");return;}
     statusEl.textContent=r.domain?"已查询 "+r.domain+" → "+maskIp(r.ip):ip?"已查询 "+maskIp(r.ip):"这是你当前的出口 IP";
     render(r);
-    if(opts.keepModal){stopQueryProgress(true,"查询完成");setTimeout(closeSearch,480);}
+    if(opts.keepModal){stopQueryProgress(true,"查询完成");setTimeout(function(){closeSearch();var h=document.getElementById("locHero");if(h)h.scrollIntoView({behavior:"smooth",block:"start"});},480);}
     if(o.target.auto){
       var es=document.getElementById("exitSrc");
       if(es)es.textContent="服务器直连 IP（Cloudflare 连接数据）";
