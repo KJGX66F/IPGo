@@ -2707,6 +2707,47 @@ a{color:#0f74c9}.cta{display:block;text-align:center;background:#0f74c9;color:#f
 </div></body></html>`;
 }
 
+
+// v0.9.40 赞助页（站长确认：每个站都要自己的赞赏，同一 USDT TRC20 地址）。
+// 支持者名单手动维护：确认是赞助的才加，格式 { name, amount, date, note }。
+const SPONSOR_USDT_ADDRESS = "TZFP91VLCynMqn1Hc5Wgfo1f2wPrkZc4Bh";
+const SPONSOR_SUPPORTERS = [
+  { name: "示例 · 小明", amount: 10, note: "工具很好用" },
+  { name: "示例 · TQn9…8f3K", amount: 5 },
+  { name: "示例 · 阿强", amount: 20, note: "教程帮了大忙" },
+  { name: "示例 · 小白用户", amount: 5 },
+  { name: "示例 · TRx8…2mPq", amount: 10 },
+];
+function renderSponsorPage(canonicalBase) {
+  const url = canonicalBase + "/sponsor";
+  const list = SPONSOR_SUPPORTERS.map((x) =>
+    "<li><b>" + escHtml(x.name) + "</b> · " + x.amount + " USDT" + (x.note ? " · " + escHtml(x.note) : "") + "</li>").join("");
+  return `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>赞助支持 - IP纯净度检测</title>
+<meta name="description" content="IP纯净度检测免费使用，欢迎 USDT TRC20 赞助支持，续域名维护工具。">
+<link rel="canonical" href="${escHtml(url)}">
+<link rel="icon" type="image/svg+xml" href="${ICON_DATA_URI}">
+<style>body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f4;color:#17222b;line-height:1.75}
+.wrap{max-width:640px;margin:0 auto;padding:20px 16px 48px}.card{background:#fff;border:1px solid #e2e8ee;border-radius:14px;padding:24px 22px;text-align:center}
+h1{font-size:23px;margin:0 0 12px}p{font-size:15.5px}.addr{word-break:break-all;background:#f3f6f9;border-radius:10px;padding:12px;font-family:monospace;font-size:14px}
+button{background:#0f74c9;color:#fff;border:0;border-radius:999px;padding:11px 26px;font-weight:700;cursor:pointer}
+ul{text-align:left;line-height:2}.top{font-size:14px;margin-bottom:12px}.top a{color:#0f74c9;text-decoration:none;font-weight:700}
+.warn{color:#b3261e;font-weight:700}</style></head><body><div class="wrap">
+<div class="top"><a href="/">← IP 纯净度检测</a></div>
+<div class="card"><h1>赞助支持</h1>
+<p>本站免费使用，域名和维护靠自己掏。觉得有用，欢迎请我喝杯咖啡，支持用来续域名、维护工具、继续做教程。</p>
+<img alt="USDT TRC20 二维码" width="220" height="220" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${SPONSOR_USDT_ADDRESS}">
+<p class="warn">只支持 TRC20 网络，最小 1 USDT，转错链找不回来</p>
+<div class="addr" id="addr">${SPONSOR_USDT_ADDRESS}</div>
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('addr').textContent).then(()=>this.textContent='已复制')">复制地址</button></p>
+<p>金额随意，5 / 10 / 20 USDT 都感谢。</p>
+<h2 style="font-size:18px;text-align:left">近期支持者</h2><ul>${list}</ul>
+<p style="color:#5b6b7a;font-size:14px">真支持到账后名单换成真实记录。关注 YouTube 科技共享也是支持。</p>
+</div></div></body></html>`;
+}
+
 export async function handleRequest(request, env, fetchFn) {
   const doFetch = fetchFn || fetch;
   const url = new URL(request.url);
@@ -2714,7 +2755,8 @@ export async function handleRequest(request, env, fetchFn) {
 
   // v0.9.36 搜索收录三件套（站长确认）：robots.txt + sitemap.xml + canonical/OG。
   // www 与裸域名统一 canonical 到裸域名，避免重复收录；其他部署域名用自身 origin。
-  const canonicalBase = url.origin;
+  const canonicalBase = (url.hostname === "ip-go.com" || url.hostname === "www.ip-go.com")
+    ? "https://ip-go.com" : url.origin;
   if (url.pathname === "/robots.txt") {
     return new Response("User-agent: Mediapartners-Google\nAllow: /\n\nUser-agent: Google-Display-Ads-Bot\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /promo-admin\nDisallow: /api/\n\nSitemap: " + canonicalBase + "/sitemap.xml\n",
       { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400" } });
@@ -2734,6 +2776,9 @@ export async function handleRequest(request, env, fetchFn) {
     if (!pub) return new Response("ads.txt not configured\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
     return new Response("google.com, " + pub + ", DIRECT, f08c47fec0942fa0\n",
       { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  }
+  if (url.pathname === "/sponsor" || url.pathname === "/sponsor/") {
+    return new Response(renderSponsorPage(canonicalBase), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
   }
   if (url.pathname.startsWith("/guide/")) {
     const html = renderGuidePage(url.pathname.slice(7).replace(/\/+$/, ""), canonicalBase);
@@ -4131,7 +4176,7 @@ ${promoBottomHtml}
 <a href="https://kjgx.168668520.xyz/" target="_blank" rel="noopener">🧭 导航站</a>
 </div>
 <div style="margin-bottom:6px;font-size:13.5px"><a href="/about">关于本站</a> · <a href="/privacy">隐私政策</a></div>
-<div style="margin-bottom:6px;font-size:13.5px">IP 知识：<a href="/guide/ip-purity">什么是 IP 纯净度</a> · <a href="/guide/residential-vs-datacenter">住宅与机房区别</a> · <a href="/guide/native-ip">原生 IP</a> · <a href="/guide/ip-blacklist">IP 黑名单怎么办</a></div>
+<div style="margin-bottom:6px;font-size:13.5px"><a href="/sponsor">☕ 赞助支持</a> · IP 知识：<a href="/guide/ip-purity">什么是 IP 纯净度</a> · <a href="/guide/residential-vs-datacenter">住宅与机房区别</a> · <a href="/guide/native-ip">原生 IP</a> · <a href="/guide/ip-blacklist">IP 黑名单怎么办</a></div>
 <details class="footer-sources"><summary>数据来源与署名（点开）</summary>数据来源：ipwhois.io / freeipapi.com / ipapi.is / IPQuery / GeoJS / iplocation.net / IP.SB / ip.guide / <a href="https://hackmyip.com" target="_blank" rel="noopener">HackMyIP</a> / <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>（CC BY 4.0）/ reallyfreegeoip / ip2c.org（定位/ASN，12 源并行多数决）· RDAP（注册国/网段）· Shodan InternetDB / RIPEstat / AlienVault OTX / BGPView / Team Cymru（公开扫描/路由/情报）· 公开 DNS 黑名单 25 家（SpamCop、UCEPROTECT、Mailspike、PSBL、s5h、DroneBL、Barracuda、GBUdb、blocklist.de、Anonmails、SORBS、SpamRATS、Hostkarma 等）· proxycheck.io / IPinfo / IPQualityScore / IPdata / IPGeolocation / AbstractAPI / IP2Location / IPure / CleanIP（配置密钥后启用多源交叉投票；IPinfo Lite 数据 CC BY-SA 4.0，署名 <a href="https://ipinfo.io" target="_blank" rel="noopener">IPinfo</a>）· Cloudflare 连接数据 · 地图 © OpenStreetMap contributors<br>
 评分防误判与数据源清单借鉴开源项目 <a href="https://github.com/yt1988/ip-quality-test" target="_blank" rel="noopener">ip-quality-test</a>（MIT，Copyright (c) 2026 yt1988）并翻转口径；非商用源 ip-api/AbuseIPDB/SANS 未采用 · IP 纯净度检测 ${VERSION} · 广告与评分独立</details>
 </footer>

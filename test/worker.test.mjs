@@ -2835,7 +2835,7 @@ test("v0.9.30 原型默认自有链接 + KV 示例链接自动迁移回 YouTube/
   assert.equal(decodeURIComponent(ICON_DATA_URI.replace("data:image/svg+xml,","")), ICON_SVG, "favicon data URI 与 ICON_SVG 一致");
 });
 
-test("v0.9.39 顶栏自适应：手机标题不竖排、查询只留图标、平板藏导航", () => {
+test("v0.9.40 顶栏自适应：手机标题不竖排、查询只留图标、平板藏导航", () => {
   assert.equal(VERSION, "v0.9.40");
   const html = renderPage();
   // 标题/按钮永不换行（竖排根因）
