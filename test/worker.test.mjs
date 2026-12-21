@@ -635,8 +635,8 @@ test("v0.3.2 回归：旧版/过期降级缓存不许再被当新鲜结果（che
   assert.equal(cachedReportFresh(oldDegraded, now), false, "降级报告超 10 分钟必须过期");
   const oldVersion = { ...oldDegraded, version: "v0.3", degraded: false,
     checkedAt: new Date(now).toISOString() };
-  assert.equal(cachedReportFresh(oldVersion, now), false, "换版本旧报告必须失效");
-  assert.ok(cacheKey("45.155.204.70").includes(VERSION), "缓存键须带版本号");
+  assert.equal(cachedReportFresh({ ...oldVersion, score: undefined }, now), false, "结构不全的报告必须失效"); // v0.9.42.2 缓存脱钩发版号
+  assert.ok(!cacheKey("45.155.204.70").includes(VERSION), "缓存键不得带发版号（发版不清缓存）");
   // KV 里躺着旧版报告（旧键）+ 过期降级报告（新键）：都不得返回
   const kv = new Map([
     ["report:45.155.204.70", JSON.stringify(oldVersion)],
@@ -1483,7 +1483,7 @@ test("v0.6.4 反向域名机房信号", async () => {
 });
 
 test("v0.6.5/v0.7 两侧推广栏：有位才显示横幅卡 + 关闭按钮 + 窄屏隐藏，默认空组不渲染", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const def = renderPage();
   assert.ok(!def.includes("promo-rail-left") || !def.includes('class="promo-rail'), "默认两侧为空不渲染栏");
   const mk = (t) => ({ label: "广告", title: t, text: "副", url: "https://example.com", enabled: true });
@@ -2170,7 +2170,7 @@ test("v0.9.2 住宅原生防误扣：单源代理+段黑名单合计封顶10，�
 
 test("v0.9.3 层级：IP位置第一、测速第二、纯净度分数次要", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   // 位置头牌：大字地点 + 多源一致计数，在测速卡之前
   for (const needle of ["locHero", "locHeroPlace", "locHeroConsensus", "家定位源一致", "renderLocHero", "📍 IP 位置"]) {
     assert.ok(html.includes(needle), "位置头牌缺少：" + needle);
@@ -2192,7 +2192,7 @@ test("v0.9.3 层级：IP位置第一、测速第二、纯净度分数次要", ()
 
 test("v0.9.4 紧凑版：出口IP/测速缩小跟IPv6区域那么大", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   // 位置一行：国旗28px + 地点18px + IP + 一致计数同行
   for (const needle of [
     ".loc-hero{padding:12px 16px;border-width:1px;border-radius:12px;margin:12px 0}",
@@ -2229,7 +2229,7 @@ test("v0.9.4 紧凑版：出口IP/测速缩小跟IPv6区域那么大", () => {
 
 test("v0.9.5 主卡不用缓存旧出口 + 双卡再缩小", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   for (const needle of ["resetMainCards", "if(!ip||fresh)resetMainCards()",
     'qs.push("fresh=1")', 'fetch(url,{cache:"no-store"',
     "gen!==__queryGen", "不复用旧国内报告", "不复用旧 IPv6 报告",
@@ -2250,7 +2250,7 @@ test("v0.9.5 主卡不用缓存旧出口 + 双卡再缩小", () => {
 
 test("v0.9.6 测速缩红框高：默认一行+进度+端点，详情折叠不自动展开", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const card = html.slice(html.indexOf('id="speedCard"'), html.indexOf('id="errorBox"'));
   assert.ok(card.indexOf('class="speed-row"') < card.indexOf('class="speed-bar"'));
   assert.ok(card.indexOf('class="speed-bar"') < card.indexOf('class="speed-ep"'));
@@ -2267,7 +2267,7 @@ test("v0.9.6 测速缩红框高：默认一行+进度+端点，详情折叠不�
 
 test("v0.9.7 所有收起避开滚动条 + 默认亮色可切换", async () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   assert.ok(html.includes('<html lang="zh-CN" data-theme="light">'), "默认亮色");
   assert.ok(html.includes('html[data-theme="light"]{color-scheme:light;'), "亮色变量完整");
   assert.ok(html.includes('html[data-theme="dark"]{color-scheme:dark;'), "深色变量完整");
@@ -2306,7 +2306,7 @@ test("v0.9.7 所有收起避开滚动条 + 默认亮色可切换", async () => {
 
 test("v0.9.8 双卡高度砍半", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   for (const needle of [
     ".exit-card{padding:8px 10px;border-radius:10px}",
     ".purity-ring{width:44px;height:44px}",
@@ -2323,7 +2323,7 @@ test("v0.9.8 双卡高度砍半", () => {
 
 test("v0.9.9 去空白骨架 + src 绕缓存（v0.9.24 主卡改服务器直连）", async () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   // 空白骨架整块移除，只剩紧凑检测中一行
   assert.ok(!html.includes('id="skeleton"'), "不得再有骨架空白块");
   assert.ok(!html.includes('class="skel"'), "不得再有骨架条");
@@ -2367,7 +2367,7 @@ test("v0.9.9 去空白骨架 + src 绕缓存（v0.9.24 主卡改服务器直连�
 
 test("v0.9.10 分数圆环放大到红框大小", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const small = html.indexOf(".purity-ring{width:44px;height:44px}");
   const big = html.indexOf(".purity-ring{width:90px;height:90px;margin:0 0 2px auto}");
   assert.ok(big > small, "90px 圆环覆盖层必须在 44px 之后生效");
@@ -2380,7 +2380,7 @@ test("v0.9.10 分数圆环放大到红框大小", () => {
 
 test("v0.9.11 分数再放大 + 纯净度条进 IP 位置头牌", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const big90 = html.indexOf(".purity-ring{width:90px;height:90px");
   const big120 = html.indexOf(".purity-ring{width:120px;height:120px");
   assert.ok(big120 > big90, "120px 圆环覆盖层必须在 90px 之后生效");
@@ -2396,7 +2396,7 @@ test("v0.9.11 分数再放大 + 纯净度条进 IP 位置头牌", () => {
 
 test("v0.9.12 页面减长：更多检测/页脚来源默认收起（工具箱 v0.9.14 进顶栏）", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   for (const needle of [
     'id="moreDetails"', 'id="toolsMenu"', 'class="footer-sources"',
     "更多检测", "工具箱", "数据来源与署名（点开）",
@@ -2432,7 +2432,7 @@ test("v0.9.12 国内 IP 默认隐藏全站一致（分流/小结/历史/WebRTC/�
 
 test("v0.9.14 顶栏工具箱 + 分流两行汇总（站长确认）", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   assert.ok(html.indexOf('id="toolsMenuBtn"') < html.indexOf('class="kw-chips"'), "工具箱入口在顶栏空白处");
   assert.ok(html.indexOf('id="toolsMenu"') < html.indexOf('id="locHero"'));
   assert.ok(!html.includes('id="toolsDetails"') && !html.includes('class="card tools-top"'), "下方工具箱区须撤掉");
@@ -2456,7 +2456,7 @@ test("v0.9.14 顶栏工具箱 + 分流两行汇总（站长确认）", () => {
 
 test("v0.9.15 纯净度条参考比例 30/20/20/10/10/10 + 问候默认显示", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   // 头牌 + 详情两条：分段与标签各一份，flex 比例计数须严格对应 30/20/20/10/10/10
   assert.equal((html.match(/class="band-scale purity-scale"/g) || []).length, 2, "头牌与详情各一条纯净度条");
   assert.equal((html.match(/style="flex:30;/g) || []).length, 2, "0-30 高风险段 x2");
@@ -2486,7 +2486,7 @@ test("v0.9.15 纯净度条参考比例 30/20/20/10/10/10 + 问候默认显示", 
 
 test("v0.9.16 来源/属性徽标放大到红框宽（双卡）", () => {
   const html = renderPage();
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   for (const needle of [
     ".exit-card .attr-badges{width:min(260px,100%);gap:6px;margin-top:6px;flex-wrap:nowrap}",
     ".exit-card .attr-badge{flex:1 1 0;justify-content:center;font-size:17px;font-weight:800;padding:8px 6px",
@@ -2499,7 +2499,7 @@ test("v0.9.16 来源/属性徽标放大到红框宽（双卡）", () => {
 });
 
 test("v0.9.17 纯净度条压扁：上下空白收紧、气泡贴近、标签完整", () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   for (const needle of [
     ".loc-purity{margin:34px 2px 0}",
@@ -2512,7 +2512,7 @@ test("v0.9.17 纯净度条压扁：上下空白收紧、气泡贴近、标签完
 
 
 test("v0.9.18 住宅/移动 ASN 数据库 + 刷新当前位置 + BIGLOBE 无星", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   // 系统化 ASN 库：不逐 IP 手加，BIGLOBE/NTT/各国 ISP 自动识别
   assert.equal(classifyByOrg("BIGLOBE Inc.", "AS2518"), "residential-suspected");
   assert.equal(classifyByOrg("Unknown Access", "AS2518"), "residential-suspected");
@@ -2555,7 +2555,7 @@ test("v0.9.18 住宅/移动 ASN 数据库 + 刷新当前位置 + BIGLOBE 无星"
 
 
 test("v0.9.19 ASN 名单自动更新：GitHub 拉取/KV缓存24h/失败回退内嵌", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   assert.ok(ASN_LISTS_URL_DEFAULT.includes("raw.githubusercontent.com/KJGX66F/IPGo/main/asn-lists.json"));
   const remote = embeddedAsnLists();
   remote.updatedAt = "2026-12-20";
@@ -2620,7 +2620,7 @@ test("v0.9.19 ASN 名单自动更新：GitHub 拉取/KV缓存24h/失败回退内
 });
 
 test("v0.9.20 问候卡地区地图背景 + 鸡汤问候句按时段轮换", () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   for (const needle of ['id="greetMap"', 'id="greetMapAttr"', "© OpenStreetMap contributors",
     'class="greet-shade"', 'class="greet-in"', ".greet.has-map", ".greet .quote"]) {
@@ -2640,7 +2640,7 @@ test("v0.9.20 问候卡地区地图背景 + 鸡汤问候句按时段轮换", () 
 });
 
 test("v0.9.21 问候卡深蓝渐变白字 + 鸡汤句同行", () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   // 参考出口卡的深蓝渐变底，白字不随主题变色
   assert.ok(html.includes(".greet{position:relative;overflow:hidden;isolation:isolate;color:#fff;border-color:transparent;background:linear-gradient(125deg,#10222f 0%,#173a4d 55%,#0e5d8f 100%)}"),
@@ -2663,7 +2663,7 @@ test("v0.9.21 问候卡深蓝渐变白字 + 鸡汤句同行", () => {
 });
 
 test("v0.9.22 鸡汤扩库随机 + 节日问候优先（公历+农历）", () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   // 旧按天轮换已清除，节日判定走 Intl 中国历
   assert.ok(!html.includes("dayOfYear"), "旧按天轮换须清除");
@@ -2722,7 +2722,7 @@ test("v0.9.22 鸡汤扩库随机 + 节日问候优先（公历+农历）", () =>
 });
 
 test("v0.9.23 快+准：CF 定位秒出 + 12 源后台校正 + 慢源早放弃", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   // 前端：fast 秒渲染服务器直连定位，标注核对中，完整报告回来校正
   for (const needle of ['fetch("/api/check?phase=fast"', "Cloudflare 定位 · 12 源核对中…",
@@ -2752,7 +2752,7 @@ test("v0.9.23 快+准：CF 定位秒出 + 12 源后台校正 + 慢源早放弃",
 });
 
 test("v0.9.24 主出口=服务器直连 IP：回显香港 vs 服务器荷兰，主卡荷兰", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   // 前端自动检测不带 ip（服务端取 cf-connecting-ip），回显永不覆盖主卡
   assert.ok(html.includes('targetPromise=Promise.resolve(ip?{ip:ip,src:null,auto:false}:{ip:"",src:null,auto:true})'));
@@ -2791,7 +2791,7 @@ test("v0.9.24 主出口=服务器直连 IP：回显香港 vs 服务器荷兰，�
 });
 
 test("v0.9.25 中文位置：国家 Intl.DisplayNames + 省市词典，头牌/卡片/问候共用", () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   assert.ok(html.includes('new Intl.DisplayNames(["zh-CN"],{type:"region"})'));
   assert.ok(html.includes("zhPlace(loc)") && html.includes("zhCity(loc)"));
@@ -2808,14 +2808,14 @@ test("v0.9.25 中文位置：国家 Intl.DisplayNames + 省市词典，头牌/�
 });
 
 test("v0.9.30 图标：C 款 330° 真圆中间大小，favicon 内嵌 + /favicon.svg 路由", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   assert.ok(ICON_SVG.includes("#0b5fa5") && ICON_SVG.includes(">IP</text>") && ICON_SVG.includes("#159947"));
   // 真圆几何：三段同半径 185 各 110° 共 330°，介于 v0.9.28(164)/v0.9.29(205) 中间大小，外边距约 45px
   assert.ok(ICON_SVG.includes("viewBox='0 0 512 512'"));
   assert.equal((ICON_SVG.match(/A185 185/g) || []).length, 3, "三段弧同半径");
   assert.ok(ICON_SVG.includes("M208.1 434.7") && ICON_SVG.includes("303.9 434.7"), "弧端点左右对称");
   const html = renderPage();
-  assert.ok(html.includes('rel="icon" type="image/svg+xml" href="data:image/svg+xml,'));
+  assert.ok(html.includes('rel="icon" type="image/svg+xml" href="/favicon.svg"'));
   assert.ok(html.includes('class="logo" src="data:image/svg+xml,'));
   const res = await handleRequest(new Request("https://example.test/favicon.svg"), {}, {});
   assert.equal(res.status, 200);
@@ -2837,7 +2837,7 @@ test("v0.9.30 原型默认自有链接 + KV 示例链接自动迁移回 YouTube/
 });
 
 test("v0.9.40 顶栏自适应：手机标题不竖排、查询只留图标、平板藏导航", () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   const html = renderPage();
   // 标题/按钮永不换行（竖排根因）
   for (const needle of [
@@ -2859,7 +2859,7 @@ test("v0.9.40 顶栏自适应：手机标题不竖排、查询只留图标、平
 
 
 test("v0.9.40 AdSense 准备：隐私/关于独立页、ads.txt 与验证 meta 配置化", async () => {
-  assert.equal(VERSION, "v0.9.42.1");
+  assert.equal(VERSION, "v0.9.42.2");
   for (const path of ["/privacy", "/about"]) {
     const res = await handleRequest(new Request("https://example.test" + path), {}, {});
     assert.equal(res.status, 200, path);
@@ -2936,4 +2936,14 @@ test("v0.9.42.1 同 IP 复用缓存省额度：src=main 不绕缓存，fresh=1 �
   const body = await res.json();
   assert.equal(body.cached, true, "同 IP 应命中缓存，不再烧 proxycheck 额度");
   assert.equal(body.score, 25);
+});
+
+test("v0.9.42.2 图标真实地址 + 缓存键脱钩发版号 + 额度自限保守", async () => {
+  const html = renderPage();
+  assert.ok(html.includes('href="/favicon.svg"'), "首页图标须用真实地址给 Google 抓");
+  assert.ok(html.includes('href="/icon-192.png"'), "须有 PNG 图标");
+  assert.ok(!cacheKey("1.2.3.4").includes(VERSION), "缓存键不得带发版号");
+  const png = await handleRequest(new Request("https://example.test/icon-192.png"), {}, {});
+  assert.equal(png.headers.get("content-type"), "image/png");
+  assert.ok((await png.arrayBuffer()).byteLength > 1000, "PNG 图标须有真实内容");
 });
