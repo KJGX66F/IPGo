@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.41.1";
+export const VERSION = "v0.9.42";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -1854,6 +1854,16 @@ export function cachedReportFresh(report, now) {
   return (now || Date.now()) - at < ttl;
 }
 
+// v0.9.42 结果缓存改走 Cloudflare 边缘缓存（Cache API，免费不限写入次数）：
+// 旧版每访客写一次 KV，流量过 1000/天就把免费档 1000 put/天写满（站长两回收到超额邮件）。
+// KV 只留推广配置、额度计数、广告计数等一天几十次的小写入。
+function edgeCache() {
+  try { return (typeof caches !== "undefined" && caches.default) || null; } catch { return null; }
+}
+function edgeCacheRequest(ip) {
+  return new Request("https://ipgo-cache.invalid/report/" + VERSION + "/" + encodeURIComponent(ip));
+}
+
 export async function getCached(env, ip) {
   const key = cacheKey(ip);
   const hit = memCache.get(key);
@@ -1861,27 +1871,33 @@ export async function getCached(env, ip) {
     if (cachedReportFresh(hit.report)) return hit.report;
     memCache.delete(key);
   }
-  if (env && env.CACHE_KV) {
+  const cache = edgeCache();
+  if (cache) {
     try {
-      const raw = await env.CACHE_KV.get(key);
-      if (raw) {
-        const report = JSON.parse(raw);
+      const res = await cache.match(edgeCacheRequest(ip));
+      if (res) {
+        const report = await res.json();
         if (cachedReportFresh(report)) {
           memCache.set(key, { at: Date.parse(report.checkedAt), report, ttlMs: report.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS });
           return report;
         }
       }
-    } catch { /* KV 异常不阻断检测 */ }
+    } catch { /* 边缘缓存异常不阻断检测 */ }
   }
   return null;
 }
 
 export async function putCached(env, ip, report) {
-  // 降级报告（没查到代理/VPN）不进 KV 长缓存，只内存短缓存，避免把「未检测」钉死 24 小时
+  // 降级报告（没查到代理/VPN）不进长缓存，只内存短缓存，避免把「未检测」钉死 24 小时
   const ttlMs = report.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS;
   memCache.set(cacheKey(ip), { at: Date.parse(report.checkedAt || "") || Date.now(), report, ttlMs });
-  if (!report.degraded && env && env.CACHE_KV) {
-    try { await env.CACHE_KV.put(cacheKey(ip), JSON.stringify(report), { expirationTtl: 86400 }); } catch { /* 忽略 */ }
+  const cache = edgeCache();
+  if (!report.degraded && cache) {
+    try {
+      await cache.put(edgeCacheRequest(ip), new Response(JSON.stringify(report), {
+        headers: { "content-type": "application/json", "cache-control": "public, max-age=86400" },
+      }));
+    } catch { /* 忽略 */ }
   }
 }
 
@@ -1902,8 +1918,8 @@ export async function claimProxycheckSlot(env, now) {
   }
   if (memQuota.count >= cap) return false;
   memQuota.count += 1;
-  // v0.9.39 KV 写入节流（免费档 1000 put/天，站长收到超额邮件）：计数攒 20 次写一次
-  if (env && env.CACHE_KV && memQuota.count % 20 === 0) {
+  // v0.9.39 KV 写入节流（免费档 1000 put/天，站长收到超额邮件）：计数攒 50 次写一次
+  if (env && env.CACHE_KV && memQuota.count % 50 === 0) {
     try { await env.CACHE_KV.put("quota:" + day, String(memQuota.count), { expirationTtl: 172800 }); } catch { /* 忽略 */ }
   }
   return true;
@@ -1930,7 +1946,7 @@ export async function claimSourceSlot(env, name, capDefault, capEnvName, now) {
   }
   if (count >= cap) { memSourceQuota.set(key, count); return false; }
   count += 1; memSourceQuota.set(key, count);
-  if (env && env.CACHE_KV && count % 20 === 0) {
+  if (env && env.CACHE_KV && count % 50 === 0) {
     try { await env.CACHE_KV.put("quota:" + key, String(count), { expirationTtl: 172800 }); } catch {}
   }
   return true;
@@ -2946,8 +2962,8 @@ export async function handleRequest(request, env, fetchFn) {
     const key = slot + ":" + event;
     const next = (memPromoCounts.get(key) || 0) + 1;
     memPromoCounts.set(key, next);
-    // v0.9.39 节流：展示攒 50 次写一次，点击稀少且值钱照常写
-    if (env && env.CACHE_KV && (event === "click" || next % 50 === 0)) {
+    // v0.9.39 节流：展示攒 200 次写一次，点击稀少且值钱照常写
+    if (env && env.CACHE_KV && (event === "click" || next % 200 === 0)) {
       try { await env.CACHE_KV.put("promo:" + key, String(next)); } catch { /* 忽略 */ }
     }
     return jsonResponse({ ok: true });
