@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.42";
+export const VERSION = "v0.9.42.1";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -2879,7 +2879,7 @@ export async function handleRequest(request, env, fetchFn) {
         return jsonResponse({ ok: false, error: "请输入正确的 IPv4、IPv6 地址或域名", version: VERSION }, 400);
       }
     }
-    const cached = freshSrc || url.searchParams.get("fresh") === "1" ? null : await getCached(env, ip);
+    const cached = url.searchParams.get("fresh") === "1" ? null : await getCached(env, ip); // v0.9.42.1 同 IP 复用缓存省 proxycheck 额度，换节点 IP 变自然查新
     if (cached) return jsonResponse({ ...cached, ...(domainInfo || {}), cached: true });
     let proxycheckKey = env && env.PROXYCHECK_KEY;
     let proxycheckSkippedReason = null;
@@ -4975,7 +4975,7 @@ function renderDomCard(report,results,force){
     var ctrl=("AbortController" in window)?new AbortController():null;
     var timedOut=false;
     var timer=ctrl?setTimeout(function(){timedOut=true;ctrl.abort();},15000):null;
-    var u="/api/check?ip="+encodeURIComponent(domIp)+"&src=domestic&fresh=1";
+    var u="/api/check?ip="+encodeURIComponent(domIp)+"&src=domestic";
     fetch(u,{cache:"no-store",signal:ctrl?ctrl.signal:undefined}).then(function(res){
       return res.json().then(function(r){return {status:res.status,r:r};});
     }).then(function(o){
@@ -5046,7 +5046,7 @@ function renderV6Card(report,results,force){
       return;
     }
     out.innerHTML="已读到 IPv4 出口 "+esc(maskIp(v4Ip,"v4"))+"，正在评分…";
-    fetch("/api/check?ip="+encodeURIComponent(v4Ip)+"&src=main&fresh=1",{cache:"no-store"})
+    fetch("/api/check?ip="+encodeURIComponent(v4Ip)+"&src=main",{cache:"no-store"})
       .then(function(res){return res.json();})
       .then(function(r){
         if(gen!==__queryGen)return;
@@ -5080,7 +5080,7 @@ function renderV6Card(report,results,force){
   }
   v6Report=null; // 不复用旧 IPv6 报告
   out.innerHTML="已读到 IPv6 出口 "+esc(maskIp(v6Ip,"v6"))+"，正在评分…";
-  fetch("/api/check?ip="+encodeURIComponent(v6Ip)+"&src=v6&fresh=1",{cache:"no-store"})
+  fetch("/api/check?ip="+encodeURIComponent(v6Ip)+"&src=v6",{cache:"no-store"})
     .then(function(res){return res.json();})
     .then(function(r){if(gen!==__queryGen)return;if(r&&r.ok)paint(r);else out.innerHTML="IPv6 出口 "+esc(maskIp(v6Ip,"v6"))+" 评分失败："+esc(r&&r.error||"未知错误");})
     .catch(function(e){if(gen===__queryGen)out.innerHTML="IPv6 出口评分请求失败："+esc(e&&e.message||"网络错误");});
@@ -5729,7 +5729,7 @@ function query(ip,fresh,opts){
   targetPromise=Promise.resolve(ip?{ip:ip,src:null,auto:false}:{ip:"",src:null,auto:true});
   targetPromise.then(function(target){
     if(!target||gen!==__queryGen)return null;
-    var qs=[];if(target.ip)qs.push("ip="+encodeURIComponent(target.ip));qs.push("src=main");qs.push("fresh=1");
+    var qs=[];if(target.ip)qs.push("ip="+encodeURIComponent(target.ip));qs.push("src=main");if(fresh)qs.push("fresh=1");
     var url="/api/check?"+qs.join("&");
     // 15 秒超时：上游慢/挂时不许无限「检测中」，超时给明确提示可重试
     var ctrl=("AbortController" in window)?new AbortController():null;
