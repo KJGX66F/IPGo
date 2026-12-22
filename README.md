@@ -93,7 +93,7 @@ npx wrangler dev   # 本地预览（需 wrangler）
 
 ## 数据源与署名
 
-- 定位 12 家并行多数决：ipwhois.io、freeipapi.com、ipapi.is、IPQuery、GeoJS、iplocation.net、IP.SB、ip.guide、HackMyIP（DB-IP Lite CC BY 4.0，页脚回链）、DB-IP 免费 API（署名回链）、reallyfreegeoip、ip2c。
+- 定位 11 家并行多数决：ipwhois.io、freeipapi.com、IPQuery、GeoJS、iplocation.net、IP.SB、ip.guide、HackMyIP（DB-IP Lite CC BY 4.0，页脚回链）、DB-IP 免费 API（署名回链）、reallyfreegeoip、ip2c。
 - 代理/风险投票：proxycheck、IPQuery、Shodan InternetDB、HackMyIP 及可选密钥源；黑名单 25 家公开 DNSBL（Spamhaus 拒绝公共解析器，标无法检测）。
 - 非商用源（ip-api 免费档、AbuseIPDB 免费档、SANS ISC）未采用。
 - 评分防误判设计借鉴 [yt1988/ip-quality-test](https://github.com/yt1988/ip-quality-test)（MIT，Copyright (c) 2026 yt1988）并翻转口径；one-ip（AGPL）仅参考功能清单，未使用其代码。
