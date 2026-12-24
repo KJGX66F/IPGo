@@ -1,5 +1,5 @@
 // IP 纯净度检测站 v0.3.1（单文件 Cloudflare Worker，可整段复制粘贴部署）
-// 状态：开源版：单文件 Cloudflare Worker，一键部署或整段复制粘贴手动部署。
+// 状态：本地原型，重新部署由站长本人把新版整段粘贴覆盖旧版；域名绑定须经站长批准。
 // 数据源（v0.9.1 能多高就多高）：定位 12 家并行多数决
 // ipwhois.io/freeipapi.com/IPQuery/GeoJS/iplocation.net/IP.SB/ip.guide
 // + HackMyIP（商用免费须回链，定位为 DB-IP Lite CC BY 4.0）/DB-IP 免费 API（须署名回链）
@@ -20,7 +20,7 @@
 // v0.7.3：恢复原来上下招租位——顶部默认 3 自有链接 + 2 招租，底部默认结果下 + 页脚 2 招租；
 // 已有 KV 配置加载时顶部不足 5 位自动补招租、底部为空自动补 2 位，站长不用再手动加。两侧仍默认空。
 // 类名用 promo 中性命名，避免被拦截插件按 ad 类名误杀。
-// 默认推广位为作者链接，部署后在 /admin 后台改成自己的，或改下方 PROMO_CONFIG。
+// 占位只推自己的频道/工具，不放任何返佣链接（跨站使用未确认前不挂）。
 const PROMO_TOP_PLACEHOLDERS = [
   { label: "广告", title: "广告位招租", text: "顶部黄金位 · 合作联系", url: "", icon: "" },
   { label: "广告", title: "广告位招租", text: "原生卡片位 · 不弹窗", url: "", icon: "" },
@@ -46,7 +46,7 @@ export const PROMO_CONFIG = {
 };
 export const PROMO_CAPS = { top: 8, left: 8, right: 8, bottom: 4 };
 
-export const VERSION = "v0.9.42.3.3";
+export const VERSION = "v0.9.42.3.4";
 // v0.9.30 站点图标（C 款中间大小）：330° 真圆仪表介于 v0.9.28/v0.9.29——圆心(256,256)半径185、线宽51、外边距约45px
 export const ICON_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect x='3' y='3' width='506' height='506' rx='112' fill='#ffffff' stroke='#dbe4ec' stroke-width='6'/><path d='M208.1 434.7A185 185 0 0 1 104.5 149.9' fill='none' stroke='#d63a3a' stroke-width='51' stroke-linecap='round'/><path d='M104.5 149.9A185 185 0 0 1 407.5 149.9' fill='none' stroke='#f0b23e' stroke-width='51' stroke-linecap='round'/><path d='M407.5 149.9A185 185 0 0 1 303.9 434.7' fill='none' stroke='#159947' stroke-width='51' stroke-linecap='round'/><text x='256' y='298' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='164' fill='#0b5fa5' text-anchor='middle'>IP</text><text x='260' y='350' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='35' letter-spacing='8' fill='#159947' text-anchor='middle'>PURE</text></svg>";
 export const ICON_DATA_URI = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%27506%27%20height%3D%27506%27%20rx%3D%27112%27%20fill%3D%27%23ffffff%27%20stroke%3D%27%23dbe4ec%27%20stroke-width%3D%276%27%2F%3E%3Cpath%20d%3D%27M208.1%20434.7A185%20185%200%200%201%20104.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23d63a3a%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M104.5%20149.9A185%20185%200%200%201%20407.5%20149.9%27%20fill%3D%27none%27%20stroke%3D%27%23f0b23e%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M407.5%20149.9A185%20185%200%200%201%20303.9%20434.7%27%20fill%3D%27none%27%20stroke%3D%27%23159947%27%20stroke-width%3D%2751%27%20stroke-linecap%3D%27round%27%2F%3E%3Ctext%20x%3D%27256%27%20y%3D%27298%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%27164%27%20fill%3D%27%230b5fa5%27%20text-anchor%3D%27middle%27%3EIP%3C%2Ftext%3E%3Ctext%20x%3D%27260%27%20y%3D%27350%27%20font-family%3D%27Arial%2CHelvetica%2Csans-serif%27%20font-weight%3D%27800%27%20font-size%3D%2735%27%20letter-spacing%3D%278%27%20fill%3D%27%23159947%27%20text-anchor%3D%27middle%27%3EPURE%3C%2Ftext%3E%3C%2Fsvg%3E";
@@ -2601,7 +2601,7 @@ function renderGuidePage(slug, canonicalBase, lang) {
 <meta property="og:title" content="${escHtml(g.title)}">
 <meta property="og:description" content="${escHtml(g.desc)}">
 <meta property="og:url" content="${escHtml(url)}">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f4;color:#17222b;line-height:1.75}
 .wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}
@@ -2697,7 +2697,7 @@ function renderStaticPage(kind, canonicalBase) {
 <meta property="og:title" content="${title} - IP纯净度检测">
 <meta property="og:description" content="${escHtml(desc)}">
 <meta property="og:url" content="${escHtml(url)}">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f4;color:#17222b;line-height:1.75}
 .wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}.card{background:#fff;border:1px solid #e2e8ee;border-radius:14px;padding:24px 22px;overflow-wrap:anywhere}
@@ -2739,7 +2739,7 @@ function renderSponsorPage(canonicalBase) {
 <title>赞助支持 - IP纯净度检测</title>
 <meta name="description" content="IP纯净度检测免费使用，欢迎 USDT TRC20 赞助支持，续域名维护工具。">
 <link rel="canonical" href="${escHtml(url)}">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
 <style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef2f6;color:#17222b}
 .wrap{max-width:1060px;margin:0 auto;padding:28px 20px 56px}
 .hero{background:linear-gradient(125deg,#10222f,#173a4d 55%,#0e5d8f);color:#fff;border-radius:20px;padding:34px 40px;display:flex;justify-content:space-between;align-items:center;gap:24px;box-shadow:0 14px 36px rgba(16,34,47,.22)}
@@ -2827,12 +2827,12 @@ export async function handleRequest(request, env, fetchFn) {
     const html = renderGuidePage(url.pathname.slice(7).replace(/\/+$/, ""), canonicalBase);
     if (html) return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
   }
-  if (url.pathname === "/icon-192.png" || url.pathname === "/apple-touch-icon.png") {
+  if (url.pathname === "/icon-192.png" || url.pathname === "/apple-touch-icon.png" || url.pathname === "/favicon.ico") {
     const bin = atob(ICON_PNG_192_B64); const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new Response(bytes, { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } });
   }
-  if (url.pathname === "/favicon.svg" || url.pathname === "/favicon.ico" || url.pathname === "/icon.svg") {
+  if (url.pathname === "/favicon.svg" || url.pathname === "/icon.svg") {
     return new Response(ICON_SVG, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400" } });
   }
   if (url.pathname === "/api/check") {
@@ -3206,7 +3206,7 @@ export function renderPage(promoConfig, canonicalUrl, env, lang) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IP纯净度检测 - IP查询 / IP风控 / 原生IP与住宅机房判定</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/favicon.svg">
 <meta name="theme-color" content="#0b5fa5">
 ${adsenseHeadHtml(env)}
@@ -3677,7 +3677,7 @@ html[data-theme="dark"] .kw-teal{background:#0f3335;color:#5fd0c8;border-color:#
 .loc-consensus{background:var(--good-bg);color:var(--good);font-weight:800;border-radius:999px;padding:3px 12px}
 .loc-consensus.warn{background:var(--warn-bg);color:var(--warn)}
 .loc-hero-ip{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;color:var(--text)}
-.speed-card{padding:20px 22px}
+.speed-card{padding:20px 22px;min-height:196px}
 .speed-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .speed-head h2{margin:0;font-size:22px}
 .speed-grid{display:grid;grid-template-columns:150px 1fr;gap:18px;align-items:center;margin-top:14px}
@@ -4683,8 +4683,9 @@ function render(r,light){
   var mapEl=document.getElementById("exitMap");
   var attrEl=document.getElementById("mapAttr");
   if(typeof loc.latitude==="number"&&typeof loc.longitude==="number"){
-    mapEl.style.backgroundImage="url("+mapTileUrl(loc.latitude,loc.longitude)+")";
-    attrEl.hidden=false;
+    var tileUrl=mapTileUrl(loc.latitude,loc.longitude);
+    var loadMap=function(){mapEl.style.backgroundImage="url("+tileUrl+")";attrEl.hidden=false;};
+    if(window.requestIdleCallback)requestIdleCallback(loadMap,{timeout:2500});else setTimeout(loadMap,1200);
   }else{
     mapEl.style.backgroundImage="";
     attrEl.hidden=true;
